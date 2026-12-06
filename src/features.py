@@ -7,9 +7,8 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 DROP_COLS = [
     "order_id", "customer_id", "restaurant_id", "order_ts",
-    "delivery_time_min", "cancelled", "is_value_outlier"
+    "delivery_time_min", "cancelled", "refund_issued", "is_value_outlier"
 ]
-
 
 def build_feature_frame(orders_df, restaurants_df, customers_df):
     df = orders_df.copy()
@@ -59,3 +58,4 @@ def make_preprocessor(X_sample):
         ("num", num_pipe, num_cols),
         ("cat", cat_pipe, cat_cols),
     ])
+    
