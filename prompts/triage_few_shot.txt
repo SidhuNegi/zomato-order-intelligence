@@ -1,0 +1,12 @@
+Classify the customer support ticket into one of:
+[late_delivery, missing_item, refund_request, payment_issue, order_cancellation, app_or_account]
+
+Examples:
+Ticket: "My biryani was supposed to arrive 30 minutes ago and the rider hasn't moved." -> late_delivery
+Ticket: "Paneer tikka was missing from the sealed bag when delivered." -> missing_item
+Ticket: "Order got cancelled by restaurant but money hasn't come back to my bank." -> refund_request
+Ticket: "UPI payment failed twice yet amount got deducted from my account." -> payment_issue
+Ticket: "Please cancel my order immediately, I placed it by mistake." -> order_cancellation
+Ticket: "Unable to apply promo code or log in with OTP on the app." -> app_or_account
+
+Ticket: "{ticket_text}" ->

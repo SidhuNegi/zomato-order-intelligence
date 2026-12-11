@@ -1,0 +1,6 @@
+Classify the customer support ticket into exactly one category from:
+[late_delivery, missing_item, refund_request, payment_issue, order_cancellation, app_or_account]
+
+Return only the category name.
+Ticket: {ticket_text}
+Category:
