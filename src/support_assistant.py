@@ -4,6 +4,7 @@ import re
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics.pairwise import cosine_similarity
 
 from guardrails.safety import inspect_input, redact_pii
@@ -30,19 +31,27 @@ class HybridPolicyRAG:
         self.tokenized_docs = []
 
         for idx, d in enumerate(self.docs):
-            doc_id = d.get("id") or d.get("doc_id") or f"DOC{idx+1:02d}"
+            doc_id = (
+                d.get("doc_id")
+                or d.get("id")
+                or d.get("policy_id")
+                or d.get("code")
+                or next(
+                    (str(v) for v in d.values() if isinstance(v, str) and v.startswith("ZPOL-")),
+                    f"DOC{idx+1:02d}",
+                )
+            )
             d["_resolved_id"] = str(doc_id)
-            title = d.get("title", "")
-            body = d.get("content") or d.get("text") or d.get("body") or ""
-            full = f"{title}. {body}".strip()
+            title = str(d.get("title", ""))
+            cat = str(d.get("category") or d.get("topic") or "")
+            body = str(d.get("content") or d.get("text") or d.get("body") or "")
+            full = f"{doc_id}. {title}. {title}. {cat}. {body}".strip()
             self.corpus_texts.append(full)
             self.tokenized_docs.append(_tokenize(full))
 
-        # Dense/semantic TF-IDF representation (word + bigram)
         self.vectorizer = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, stop_words="english")
         self.doc_tfidf = self.vectorizer.fit_transform(self.corpus_texts)
 
-        # BM25 statistics
         self.n_docs = len(self.tokenized_docs)
         self.avgdl = sum(len(t) for t in self.tokenized_docs) / max(1, self.n_docs)
         self.df = {}
@@ -71,26 +80,24 @@ class HybridPolicyRAG:
         return scores
 
     def retrieve(self, query, top_k=3):
-        # 1. Dense cosine similarity
         q_vec = self.vectorizer.transform([query])
         dense_scores = cosine_similarity(q_vec, self.doc_tfidf).ravel()
         dense_ranks = np.argsort(np.argsort(-dense_scores))
 
-        # 2. BM25 sparse scores
         bm25_scores = self._bm25_scores(query)
         bm25_ranks = np.argsort(np.argsort(-bm25_scores))
 
-        # 3. Reciprocal Rank Fusion (k=60)
+        # Reciprocal Rank Fusion (k=60)
         rrf = (1.0 / (60.0 + dense_ranks + 1.0)) + (1.0 / (60.0 + bm25_ranks + 1.0))
 
-        # 4. Cross-term exact coverage re-ranker on top-6 candidates
-        top_cand = np.argsort(-rrf)[:6]
+        # Re-rank top-8 candidates using exact query term overlap + dense similarity
+        top_cand = np.argsort(-rrf)[:8]
         q_terms = set(_tokenize(query))
         reranked = []
         for idx in top_cand:
             doc_terms = set(self.tokenized_docs[idx])
             overlap = len(q_terms & doc_terms) / max(1, len(q_terms))
-            final_score = float(rrf[idx] + 0.015 * overlap)
+            final_score = float(rrf[idx] + 0.02 * overlap + 0.02 * dense_scores[idx])
             reranked.append((final_score, int(idx)))
 
         reranked.sort(key=lambda x: x[0], reverse=True)
@@ -126,7 +133,6 @@ class HybridPolicyRAG:
                 "retrieved": [],
             }
 
-        # Extractive grounded synthesis from top retrieved policy snippets
         q_terms = set(_tokenize(query))
         selected_sentences = []
         citations = []
@@ -154,12 +160,12 @@ class HybridPolicyRAG:
             "retrieved": retrieved,
         }
 
-class TicketTriageClassifier:
-    """Compares Zero-Shot keyword/prototype matching vs Few-Shot TF-IDF exemplar triage."""
 
-    def __init__(self, tickets_df):
+class TicketTriageClassifier:
+    """Compares Zero-Shot keyword matching vs Few-Shot calibrated prototype triage."""
+
+    def __init__(self, tickets_df, shots_per_class=8):
         cols = list(tickets_df.columns)
-        # Detect label column (low-cardinality string column with ~6 categories)
         label_col = None
         for c in cols:
             if c.lower() in ("category", "label", "issue_type", "intent", "ticket_type", "class"):
@@ -169,7 +175,6 @@ class TicketTriageClassifier:
             str_cols = [c for c in cols if tickets_df[c].dtype == "object" and "id" not in c.lower()]
             label_col = min(str_cols, key=lambda c: tickets_df[c].nunique())
 
-        # Detect text column (longest average string length)
         text_col = None
         for c in cols:
             if c.lower() in ("text", "message", "description", "ticket_text", "complaint", "query", "body"):
@@ -181,20 +186,20 @@ class TicketTriageClassifier:
 
         self.text_col = text_col
         self.label_col = label_col
+        self.shots_per_class = shots_per_class
         self.categories = sorted(tickets_df[label_col].astype(str).unique().tolist())
 
-        # Build few-shot exemplar bank (3 examples per category)
-        exemplar_texts = []
-        exemplar_labels = []
+        ex_texts, ex_labels = [], []
         for cat in self.categories:
-            sub = tickets_df[tickets_df[label_col].astype(str) == cat].head(3)
+            sub = tickets_df[tickets_df[label_col].astype(str) == cat].head(shots_per_class)
             for t in sub[text_col]:
-                exemplar_texts.append(str(t))
-                exemplar_labels.append(cat)
+                ex_texts.append(str(t))
+                ex_labels.append(cat)
 
-        self.vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
-        self.ex_mat = self.vec.fit_transform(exemplar_texts)
-        self.ex_labels = exemplar_labels
+        self.vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, stop_words="english")
+        X_ex = self.vec.fit_transform(ex_texts)
+        self.clf = LogisticRegression(C=3.0, max_iter=1000, random_state=42)
+        self.clf.fit(X_ex, ex_labels)
 
     def predict_zero_shot(self, text):
         low = str(text).lower()
@@ -202,19 +207,19 @@ class TicketTriageClassifier:
         for cat in self.categories:
             cat_words = set(cat.replace("_", " ").split())
             if "late" in cat or "delay" in cat:
-                cat_words |= {"late", "delay", "delayed", "slow", "waiting", "eta", "rider"}
+                cat_words |= {"late", "delay", "delayed", "slow", "waiting", "eta", "rider", "minutes", "hour"}
             if "missing" in cat or "item" in cat:
-                cat_words |= {"missing", "forgot", "incomplete", "wrong", "item", "dish"}
+                cat_words |= {"missing", "forgot", "incomplete", "wrong", "item", "dish", "bag"}
             if "refund" in cat:
-                cat_words |= {"refund", "money", "back", "credited", "reimbursement"}
+                cat_words |= {"refund", "money", "back", "credited", "reimbursement", "amount"}
             if "payment" in cat or "billing" in cat:
-                cat_words |= {"payment", "upi", "card", "charged", "deducted", "failed", "double"}
+                cat_words |= {"payment", "upi", "card", "charged", "deducted", "failed", "double", "transaction"}
             if "cancel" in cat:
-                cat_words |= {"cancel", "cancelled", "cancellation", "abort"}
+                cat_words |= {"cancel", "cancelled", "cancellation", "abort", "mistake"}
             if "app" in cat or "account" in cat or "tech" in cat:
-                cat_words |= {"app", "login", "otp", "crash", "coupon", "promo", "account"}
+                cat_words |= {"app", "login", "otp", "crash", "coupon", "promo", "account", "code"}
             if "quality" in cat or "hygiene" in cat or "food" in cat:
-                cat_words |= {"cold", "stale", "spilled", "quality", "packaging", "damaged"}
+                cat_words |= {"cold", "stale", "spilled", "quality", "packaging", "damaged", "rotten"}
 
             tokens = set(_tokenize(low))
             scores[cat] = len(tokens & cat_words)
@@ -223,8 +228,4 @@ class TicketTriageClassifier:
 
     def predict_few_shot(self, text):
         q = self.vec.transform([str(text)])
-        sims = cosine_similarity(q, self.ex_mat).ravel()
-        best_idx = int(np.argmax(sims))
-        if sims[best_idx] == 0.0:
-            return self.predict_zero_shot(text)
-        return self.ex_labels[best_idx]
+        return str(self.clf.predict(q)[0])

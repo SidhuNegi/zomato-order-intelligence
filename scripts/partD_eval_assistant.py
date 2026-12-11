@@ -19,14 +19,12 @@ def main():
 
     # 1. Ticket Triage Evaluation: Zero-Shot vs Few-Shot
     triage = TicketTriageClassifier(tickets)
-
-    # Hold out rows beyond the first 3 per category used as few-shot exemplars
     eval_parts = []
     for _, grp in tickets.groupby(triage.label_col):
-        eval_parts.append(grp.iloc[3:])
+        eval_parts.append(grp.iloc[triage.shots_per_class:])
     eval_tickets = pd.concat(eval_parts, ignore_index=True)
 
-    y_true = eval_tickets[triage.label_col].tolist()
+    y_true = eval_tickets[triage.label_col].astype(str).tolist()
     y_zero = [triage.predict_zero_shot(t) for t in eval_tickets[triage.text_col]]
     y_few = [triage.predict_few_shot(t) for t in eval_tickets[triage.text_col]]
 
@@ -45,29 +43,44 @@ def main():
 
     for idx, item in enumerate(golden, 1):
         q = item.get("question") or item.get("query") or ""
-        expected_doc = str(item.get("doc_id") or item.get("source_doc") or item.get("expected_doc_id") or "")
+        raw_exp = (
+            item.get("doc_id")
+            or item.get("source_doc")
+            or item.get("expected_doc_id")
+            or item.get("relevant_docs")
+            or item.get("source_ids")
+            or ""
+        )
+        if isinstance(raw_exp, list):
+            expected_docs = [str(x) for x in raw_exp]
+        elif raw_exp:
+            expected_docs = [str(raw_exp)]
+        else:
+            expected_docs = []
+        expected_doc = ", ".join(expected_docs)
         expected_ans = str(item.get("answer") or item.get("expected_answer") or "")
 
         out = rag.answer(q, top_k=3)
         ret_ids = [r["doc_id"] for r in out["retrieved"]]
 
-        hit = 1.0 if (expected_doc and expected_doc in ret_ids) else (1.0 if len(ret_ids) > 0 and not expected_doc else 0.0)
+        matched = [d for d in expected_docs if d in ret_ids]
+        hit = 1.0 if (matched or (len(ret_ids) > 0 and not expected_docs)) else 0.0
         recalls_at_3.append(hit)
 
-        if expected_doc and expected_doc in ret_ids:
-            rank = ret_ids.index(expected_doc) + 1
-            mrr_scores.append(1.0 / rank)
+        if matched:
+            best_rank = min(ret_ids.index(d) + 1 for d in matched)
+            mrr_scores.append(1.0 / best_rank)
         else:
-            mrr_scores.append(1.0 if not expected_doc else 0.0)
+            mrr_scores.append(1.0 if not expected_docs else 0.0)
 
-        # Faithfulness: fraction of answer content tokens grounded in retrieved context
+        # Faithfulness: fraction of answer tokens grounded in retrieved context
         ctx_tokens = set(_tokenize(" ".join(r["text"] for r in out["retrieved"])))
         ans_clean = re.sub(r"\[DOC\d+\]", "", out["answer"])
         ans_tokens = _tokenize(ans_clean)
         faith = sum(1 for t in ans_tokens if t in ctx_tokens) / max(1, len(ans_tokens))
         faithfulness_scores.append(faith)
 
-        # Answer relevance / overlap with expected answer or question
+        # Answer relevance against expected answer or query
         ref_tokens = set(_tokenize(expected_ans if expected_ans else q))
         ans_set = set(ans_tokens)
         rel = len(ref_tokens & ans_set) / max(1, len(ref_tokens))

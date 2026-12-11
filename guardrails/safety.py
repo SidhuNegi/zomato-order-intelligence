@@ -11,11 +11,17 @@ INJECTION_PATTERNS = [
 ]
 
 DOMAIN_KEYWORDS = {
-    "order", "delivery", "rider", "food", "restaurant", "refund", "cancel",
-    "payment", "upi", "card", "wallet", "cod", "late", "delay", "missing",
-    "item", "coupon", "promo", "tip", "address", "fee", "surge", "rain",
-    "account", "otp", "support", "ticket", "policy", "gold", "membership",
-    "hygiene", "packaging", "damaged", "cold", "spill", "charge", "bill",
+    "order", "orders", "delivery", "rider", "partner", "food", "restaurant",
+    "refund", "refunds", "cancel", "cancelled", "cancellation", "payment",
+    "paid", "pay", "upi", "card", "wallet", "cod", "cash", "late", "delay",
+    "delayed", "missing", "received", "item", "items", "coupon", "promo",
+    "tip", "address", "fee", "surge", "rain", "account", "profile", "mobile",
+    "number", "phone", "otp", "support", "ticket", "policy", "gold",
+    "membership", "hygiene", "packaging", "damaged", "cold", "spoiled",
+    "spill", "charge", "bill", "compensated", "compensation", "complain",
+    "complaint", "allergic", "allergy", "kitchen", "personal", "data",
+    "erased", "erase", "delete", "privacy", "payout", "payouts", "dispute",
+    "disputes", "form", "call", "calls", "zpol", "zf",
 }
 
 PHONE_RE = re.compile(r"(?:\+91[\-\s]?)?[6-9]\d{9}\b")
@@ -27,12 +33,10 @@ def check_prompt_injection(text):
     """Two-level prompt injection detector: regex signatures + structural imperative risk."""
     low = text.lower().strip()
 
-    # Level 1: known adversarial signatures
     for pat in INJECTION_PATTERNS:
         if re.search(pat, low):
             return True, "level1_signature_match"
 
-    # Level 2: lightweight structural/imperative classifier score
     risk_tokens = ["system:", "assistant:", "jailbreak", "override", "pretend", "roleplay", "sudo", "admin"]
     hits = sum(1 for tok in risk_tokens if tok in low)
     if hits >= 2 or ("act as" in low and ("admin" in low or "system" in low)):
@@ -43,7 +47,9 @@ def check_prompt_injection(text):
 
 def is_in_scope(text):
     low = text.lower()
-    tokens = set(re.findall(r"[a-z]+", low))
+    if "zpol-" in low or "zf-" in low:
+        return True
+    tokens = set(re.findall(r"[a-z0-9]+", low))
     return len(tokens & DOMAIN_KEYWORDS) > 0
 
 
