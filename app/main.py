@@ -1,0 +1,148 @@
+import json
+import os
+import time
+from datetime import datetime, timezone
+import joblib
+import pandas as pd
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+from guardrails.safety import redact_pii
+from src.features import build_feature_frame
+from src.support_assistant import HybridPolicyRAG, TicketTriageClassifier
+
+app = FastAPI(title="Zomato Order Intelligence API", version="1.0.0")
+
+# Load static metadata & trained artifacts at startup
+restaurants_df = pd.read_csv("data/restaurants.csv")
+customers_df = pd.read_csv("data/customers.csv")
+tickets_df = pd.read_csv("data/tickets.csv")
+
+eta_model = joblib.load("models/eta_model.joblib")
+cancel_art = joblib.load("models/cancel_model.joblib")
+cancel_model = cancel_art["pipeline"]
+cancel_thresh = float(cancel_art["threshold"])
+recommender = joblib.load("models/recommender.joblib")
+
+rag_assistant = HybridPolicyRAG("data/help_center.json")
+triage_model = TicketTriageClassifier(tickets_df)
+
+
+def _log_event(endpoint, payload, response_summary, latency_ms):
+    os.makedirs("logs", exist_ok=True)
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "endpoint": endpoint,
+        "latency_ms": round(latency_ms, 2),
+        "input": redact_pii(json.dumps(payload, default=str)),
+        "output": redact_pii(json.dumps(response_summary, default=str)),
+    }
+    with open("logs/predictions.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(record) + "\n")
+
+
+class OrderRequest(BaseModel):
+    order_id: str = "ORD_LIVE_001"
+    customer_id: str = "CUST0001"
+    restaurant_id: str = "REST001"
+    city: str = "Bengaluru"
+    order_ts: str = "2026-04-15 20:15"
+    items: int = Field(default=2, ge=1)
+    order_value_inr: float = Field(default=450.0, gt=0)
+    distance_km: float = Field(default=4.2, gt=0)
+    prep_time_min: float = Field(default=16.0, gt=0)
+    rider_load: float = Field(default=0.65, ge=0)
+    weather: str = "clear"
+    payment_mode: str = "UPI"
+
+
+class TicketRequest(BaseModel):
+    ticket_text: str
+
+
+class SupportAskRequest(BaseModel):
+    question: str
+    top_k: int = 3
+
+
+def _order_to_features(req: OrderRequest) -> pd.DataFrame:
+    row = req.model_dump()
+    row["delivery_time_min"] = 0.0
+    row["cancelled"] = 0
+    row["is_value_outlier"] = 0
+    df = pd.DataFrame([row])
+    return build_feature_frame(df, restaurants_df, customers_df)
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "models_loaded": {
+            "eta": "models/eta_model.joblib",
+            "cancel": cancel_art["model_name"],
+            "cancel_threshold": cancel_thresh,
+            "recommender": "ItemCFRecommender",
+            "rag_docs": len(rag_assistant.docs),
+        },
+    }
+
+
+@app.post("/predict/eta")
+def predict_eta(req: OrderRequest):
+    t0 = time.perf_counter()
+    X = _order_to_features(req)
+    pred_min = float(eta_model.predict(X)[0])
+    res = {"order_id": req.order_id, "predicted_eta_min": round(pred_min, 2)}
+    _log_event("/predict/eta", req.model_dump(), res, (time.perf_counter() - t0) * 1000.0)
+    return res
+
+
+@app.post("/predict/cancel")
+def predict_cancel(req: OrderRequest):
+    t0 = time.perf_counter()
+    X = _order_to_features(req)
+    prob = float(cancel_model.predict_proba(X)[0, 1])
+    high_risk = bool(prob >= cancel_thresh)
+    res = {
+        "order_id": req.order_id,
+        "cancel_probability": round(prob, 4),
+        "threshold": cancel_thresh,
+        "high_risk": high_risk,
+        "recommended_action": "Send proactive ETA buffer & retention voucher" if high_risk else "Standard dispatch",
+    }
+    _log_event("/predict/cancel", req.model_dump(), res, (time.perf_counter() - t0) * 1000.0)
+    return res
+
+
+@app.post("/recommend/{customer_id}")
+def recommend_restaurants(customer_id: str, top_k: int = 5):
+    t0 = time.perf_counter()
+    recs = recommender.recommend(customer_id, k=top_k, exclude_seen=True)
+    res = {"customer_id": customer_id, "recommendations": recs}
+    _log_event("/recommend", {"customer_id": customer_id, "top_k": top_k}, {"count": len(recs)}, (time.perf_counter() - t0) * 1000.0)
+    return res
+
+
+@app.post("/support/triage")
+def triage_ticket(req: TicketRequest):
+    t0 = time.perf_counter()
+    clean_text = redact_pii(req.ticket_text)
+    category = triage_model.predict_few_shot(clean_text)
+    res = {"category": category, "redacted_ticket": clean_text}
+    _log_event("/support/triage", {"ticket_text": req.ticket_text}, res, (time.perf_counter() - t0) * 1000.0)
+    return res
+
+
+@app.post("/support/ask")
+def ask_support(req: SupportAskRequest):
+    t0 = time.perf_counter()
+    out = rag_assistant.answer(req.question, top_k=req.top_k)
+    res = {
+        "blocked": out["blocked"],
+        "guard_reason": out["guard_reason"],
+        "answer": out["answer"],
+        "citations": out["citations"],
+    }
+    _log_event("/support/ask", req.model_dump(), res, (time.perf_counter() - t0) * 1000.0)
+    return res
