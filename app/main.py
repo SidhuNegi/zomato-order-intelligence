@@ -40,11 +40,10 @@ def _log_event(endpoint, payload, response_summary, latency_ms):
     with open("logs/predictions.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(record) + "\n")
 
-
 class OrderRequest(BaseModel):
     order_id: str = "ORD_LIVE_001"
-    customer_id: str = "CUST0001"
-    restaurant_id: str = "REST001"
+    customer_id: int | str = 1
+    restaurant_id: int | str = 1
     city: str = "Bengaluru"
     order_ts: str = "2026-04-15 20:15"
     items: int = Field(default=2, ge=1)
@@ -54,6 +53,7 @@ class OrderRequest(BaseModel):
     rider_load: float = Field(default=0.65, ge=0)
     weather: str = "clear"
     payment_mode: str = "UPI"
+    promo_used: int = Field(default=0, ge=0, le=1)
 
 
 class TicketRequest(BaseModel):
@@ -67,12 +67,27 @@ class SupportAskRequest(BaseModel):
 
 def _order_to_features(req: OrderRequest) -> pd.DataFrame:
     row = req.model_dump()
+    if pd.api.types.is_integer_dtype(restaurants_df["restaurant_id"]):
+        digits = "".join(ch for ch in str(row["restaurant_id"]) if ch.isdigit())
+        row["restaurant_id"] = int(digits) if digits else int(restaurants_df["restaurant_id"].iloc[0])
+    if pd.api.types.is_integer_dtype(customers_df["customer_id"]):
+        digits = "".join(ch for ch in str(row["customer_id"]) if ch.isdigit())
+        row["customer_id"] = int(digits) if digits else int(customers_df["customer_id"].iloc[0])
+
     row["delivery_time_min"] = 0.0
     row["cancelled"] = 0
+    row["refund_issued"] = 0
     row["is_value_outlier"] = 0
     df = pd.DataFrame([row])
-    return build_feature_frame(df, restaurants_df, customers_df)
+    feat_df = build_feature_frame(df, restaurants_df, customers_df)
 
+    expected_cols = getattr(eta_model, "feature_names_in_", None)
+    if expected_cols is not None:
+        for col in expected_cols:
+            if col not in feat_df.columns:
+                feat_df[col] = 0
+        feat_df = feat_df[list(expected_cols)]
+    return feat_df
 
 @app.get("/health")
 def health():
