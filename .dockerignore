@@ -1,0 +1,8 @@
+.venv/
+.venv312/
+__pycache__/
+*.pyc
+.git/
+logs/
+chroma_store/
+tests/
