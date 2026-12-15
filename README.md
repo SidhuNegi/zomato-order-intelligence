@@ -1,36 +1,80 @@
-# Zomato-like Order Intelligence Platform (Capstone Project)
+# Zomato Order Intelligence — End-to-End ML & GenAI Capstone
 
-End-to-end Machine Learning, Customer Intelligence, RAG Support Assistant, and MLOps platform built for quick-commerce food delivery operations.
+An end-to-end, production-ready Order Intelligence system built in Python for food-delivery operations—covering data auditing, leakage-free tabular modeling, customer segmentation and recommendations, a guardrailed Hybrid RAG support assistant, FastAPI serving, MLOps drift monitoring, and responsible AI governance.
 
 ---
 
-## Part A: Data Dictionary & Dataset Overview
+## Architecture & Pipeline Overview
 
-### 1. `data/orders.csv` (Raw: 12,400 rows | Clean: 11,960 rows)
+1. **Part A — Data Hygiene & Leakage-Free Splits (`src/cleaning.py`, `scripts/partA_clean_and_audit.py`):**
+   - Audited and cleaned 8 relational datasets (`12,400` raw orders deduplicated, type-cast, date-normalized, and outlier-flagged).
+   - Enforced strict leakage-free train/validation/test partitioning and fit-on-train-only imputation (`data/train_imputed.csv`, `data/test_imputed.csv`).
+2. **Part B — Predictive Modeling (`src/features.py`, `scripts/partB_train_models.py`):**
+   - **ETA Regression (`models/eta_model.joblib`):** XGBoost Regressor achieving ~66.0% RMSE reduction over baseline.
+   - **Cancellation Risk (`models/cancel_model.joblib`):** Class-balanced Logistic Regression tuned with a cost-optimal decision threshold ($t^* = 0.680$) alongside a PyTorch MLP challenger (`models/cancel_mlp.pt`).
+3. **Part C — Customer Intelligence & Recommendations (`scripts/partC_customer_intel.py`):**
+   - RFM + behavioral K-Means segmentation ($k=4$), Isolation Forest anomaly detection, and Item-based Collaborative Filtering (`models/recommender.joblib`).
+4. **Part D — Guardrailed Support Assistant (`src/support_assistant.py`, `guardrails/safety.py`):**
+   - **Ticket Triage:** Few-Shot TF-IDF classifier reaching **87.86%** accuracy across 6 support categories.
+   - **Policy Q&A:** Hybrid TF-IDF + BM25 RRF retriever over 18 `ZPOL-*` policy documents (**81.25% Recall@3**, **0.7083 MRR**) with 2-level prompt injection defense and regex PII redaction.
+5. **Part E — Serving, MLOps & Responsible AI (`app/main.py`, `mlops/monitoring.py`, `docs/model_cards.md`):**
+   - 6-endpoint FastAPI microservice with PII-redacted JSONL telemetry (`logs/predictions.jsonl`), automated release gates, PSI/KS drift detection, cross-city fairness audit (`0.70 min` max ETA MAE gap), `pytest` suite, and Docker packaging.
 
-| Column | Raw Dtype | Clean Dtype | Unit / Range / Categories | Raw Missing % | Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `order_id` | `object` (str) | `object` (str) | `ORD00001` – `ORD12000` | 0.00% | Unique order identifier; 400 exact duplicate rows removed in Step 1. |
-| `customer_id` | `object` (str) | `object` (str) | `CUST0001` – `CUST1800` | 0.00% | Foreign key linking to `customers.csv`. |
-| `restaurant_id` | `object` (str) | `object` (str) | `REST001` – `REST240` | 0.00% | Foreign key linking to `restaurants.csv`. |
-| `city` | `object` (str) | `object` (str) | `Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Pune` | 0.00% | Standardized casing/whitespace; `"Bangalore"` mapped to `"Bengaluru"`. |
-| `order_ts` | `object` (str) | `datetime64[ns]` | `2026-01-01 00:00` – `2026-04-30 23:59` | 0.00% | Parsed from mixed `%Y-%m-%d %H:%M` (80%) and `%d/%m/%Y %H:%M` (20%) formats. |
-| `items` | `int64` | `int64` | Count (`1` – `10`+) | 0.00% | 25 impossible rows with `items == 0` removed in Step 4. |
-| `order_value_inr` | `object` (str) | `float64` | INR (`₹50` – `₹15,000`+) | 0.00% | Parsed from `"INR 1,240"` formatted strings; extreme right-tail outliers flagged. |
-| `distance_km` | `float64` | `float64` | Kilometers (`> 0` km) | ~2.42% (300 rows) | 15 impossible rows (`distance_km < 0`) removed; missing imputed via train median. |
-| `prep_time_min` | `float64` | `float64` | Minutes (`5` – `60` min) | ~2.42% (300 rows) | Kitchen preparation duration; missing values imputed via train median. |
-| `rider_load` | `float64` | `float64` | Active orders per rider (`0.0` – `1.0`+) | ~2.42% (300 rows) | Fleet congestion metric at order timestamp; missing imputed via train median. |
-| `weather` | `object` (str) | `object` (str) | `Clear`, `Rain`, `Haze` | ~4.35% (540 rows)* | *300 empty cells + ~240 literal `"NA"` strings converted to `NaN`; imputed via train mode. |
-| `payment_mode` | `object` (str) | `object` (str) | `UPI`, `Card`, `Wallet`, `COD` | 0.00% | Customer payment method at checkout. |
-| `delivery_time_min` | `float64` | `float64` | Minutes (`10` – `150`+ min) | 0.00% | Regression target for Stage 1 ETA prediction. |
-| `cancelled` | `int64` | `int64` | Binary (`0` = Completed, `1` = Cancelled) | 0.00% | Imbalanced classification target (~6.53% positive rate) for Stage 2 & 3. |
+---
 
-### 2. Supporting Datasets (`data/`)
+## Key Evaluation Summary
 
-* **`data/customers.csv` (1,800 rows):** Customer profile attributes including home city, tenure (`tenure_days`), historical order count, loyalty tier, and diet preference.
-* **`data/restaurants.csv` (240 rows):** Partner restaurant metadata including city, cuisine type, average rating, price tier, and baseline preparation speed.
-* **`data/interactions.csv` (19,694 rows):** Implicit and explicit customer–restaurant rating/order interaction matrix (`~91.79%` sparsity) for collaborative filtering.
-* **`data/anomaly_truth.csv`:** Ground-truth binary labels (`is_anomaly`) identifying injected anomalous orders for evaluating Part C anomaly detection.
-* **`data/tickets.csv` (600 rows):** Historical customer support tickets with free-text complaints and ground-truth category labels across 6 triage classes.
-* **`data/help_center.json` (18 documents):** Official platform policy and FAQ knowledge base articles indexed into ChromaDB for RAG retrieval.
-* **`data/golden_set.json` (16 queries):** Curated evaluation benchmark of support queries with expected answers and source document IDs for RAG grading.
+| Component | Model / Method | Primary Metric | Holdout Result |
+| :--- | :--- | :--- | :--- |
+| **ETA Prediction** | XGBoost Regressor | Test RMSE / Gain | ~5.01 min (~66.0% improvement) |
+| **Cancellation Risk** | Calibrated Logistic Regression | PR-AUC / Cutoff | ~0.319 ($t^* = 0.680$) |
+| **Support Triage** | Few-Shot TF-IDF Classifier | Holdout Accuracy | 87.86% |
+| **Policy RAG** | Hybrid Dense + BM25 (RRF) | Recall@3 / MRR | 81.25% / 0.7083 |
+| **Serving Latency** | FastAPI (`TestClient`, 100 reqs) | P99 Latency | 147.87 ms (< 150 ms SLA) |
+| **Fairness Parity** | 5-City Slice Audit | Max ETA MAE Gap | 0.70 min |
+
+---
+
+## Repository Structure
+
+```text
+zomato-order-intelligence/
+├── app/                    # FastAPI service (6 endpoints + JSONL PII-safe logging)
+├── data/                   # Cleaned datasets, splits, help_center.json, golden_set.json
+├── docs/                   # Model Cards & Data Privacy Governance
+├── guardrails/             # 2-level prompt injection filter, scope check & PII redactor
+├── mlops/                  # PSI & Two-Sample KS drift monitoring utilities
+├── models/                 # Serialized XGBoost, Cancel, PyTorch MLP & Item-CF artifacts
+├── prompts/                # Zero-shot & Few-shot triage prompt templates
+├── reports/                # Markdown audit & evaluation reports (Parts A–E)
+├── scripts/                # Reproducible CLI pipelines for Parts A through E
+├── src/                    # Core cleaning, feature engineering & support assistant modules
+├── tests/                  # Automated pytest API & guardrail test suite
+├── Dockerfile              # Production container build
+└── requirements.txt        # Pinned Python dependencies
+```
+
+---
+
+## Quickstart (Local & Docker)
+
+### Run Locally
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+
+# Run API server
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# Run automated test suite
+pytest -v
+```
+
+### Run via Docker
+
+```bash
+docker build -t zomato-order-intelligence .
+docker run -p 8000:8000 zomato-order-intelligence
+```
