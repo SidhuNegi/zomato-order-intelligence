@@ -1,0 +1,8 @@
+{
+  "model_name": "Logistic Regression (balanced)",
+  "optimal_threshold": 0.68,
+  "default_threshold": 0.5,
+  "fp_intervention_cost_inr": 40.0,
+  "fn_cancellation_loss_inr": 220.0,
+  "decision_policy": "Trigger proactive ETA buffer and retention nudge when cancel_probability >= optimal_threshold"
+}
