@@ -1,9 +1,11 @@
 run_id,part,model,split,primary_metric,value,notes
-EXP-01,Part B - ETA,Dummy Mean Baseline,test,RMSE,14.74,Predicts training mean delivery_time_min
-EXP-02,Part B - ETA,XGBoost Regressor,test,RMSE,5.01,Selected production ETA model (~66.0% RMSE reduction)
-EXP-03,Part B - Cancel,Logistic Regression (balanced),test,PR-AUC,0.319,Selected production model with cost-optimal threshold t*=0.68
-EXP-04,Part B - Cancel,PyTorch Tabular MLP,test,PR-AUC,0.3045,Neural network challenger artifact (models/cancel_mlp.pt)
-EXP-05,Part C - RecSys,Item-Based Collaborative Filtering,test,Recall@5,0.3412,Cosine similarity over customer-restaurant order matrix
-EXP-06,Part D - Triage,Zero-Shot Keyword Matcher,holdout,Accuracy,0.4857,Baseline prompt without in-context exemplars
-EXP-07,Part D - Triage,Few-Shot TF-IDF Classifier,holdout,Accuracy,0.8786,8 exemplars per class across 6 support categories
-EXP-08,Part D - RAG,Hybrid Dense TF-IDF + BM25 (RRF),golden_16,Recall@3,0.8125,MRR 0.7083 across 18 ZPOL policy documents
+EXP-01,Part B - ETA,Dummy Mean Baseline,test,RMSE,14.75,R2=-0.0001; predicts training mean delivery_time_min
+EXP-02,Part B - ETA,Linear Regression,test,RMSE,5.086,R2=0.8811; CV RMSE=4.905
+EXP-03,Part B - ETA,Gradient Boosting,test,RMSE,5.04,R2=0.8833; CV RMSE=4.948
+EXP-04,Part B - ETA,XGBoost Regressor,test,RMSE,5.009,Selected production ETA model (R2=0.8847; 66.04% RMSE improvement)
+EXP-05,Part B - Cancel,Dummy Stratified Baseline,test,PR-AUC,0.0651,ROC-AUC=0.4953
+EXP-06,Part B - Cancel,Logistic Regression (balanced),test,PR-AUC,0.3194,"Selected production model (ROC-AUC=0.8096; t*=0.680; cost INR 31,360 -> 25,260)"
+EXP-07,Part B - Cancel,PyTorch Tabular MLP,test,PR-AUC,0.3122,"Early stopping epoch 36 (best val PR-AUC=0.3419; test cost INR 28,100)"
+EXP-08,Part C - Intel,KMeans + IsoForest + Item-CF,test,NDCG@5,0.0501,Chosen k=4 segments; IsoForest F1=0.9000
+EXP-09,Part D - Triage,Few-Shot TF-IDF Classifier,holdout,Accuracy,0.8786,8 exemplars per class across 6 support categories
+EXP-10,Part D - RAG,Hybrid Dense TF-IDF + BM25 (RRF),golden_16,Recall@3,0.8125,MRR=0.7083 across 18 ZPOL policy documents
