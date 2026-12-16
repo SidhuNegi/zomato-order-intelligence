@@ -107,6 +107,7 @@ class ItemCFRecommender:
     def __init__(self, top_neighbors=10):
         self.top_neighbors = top_neighbors
         self.user_item = None
+        self.item_means = None
         self.item_sim = None
         self.global_popular = None
         self.global_mean = 3.5
@@ -124,13 +125,18 @@ class ItemCFRecommender:
             r_col = "_implicit_rating"
             df[r_col] = 1.0
 
+        self.global_mean = float(df[r_col].mean())
         mat = df.pivot_table(
             index=u_col, columns=i_col, values=r_col, aggfunc="mean"
-        ).fillna(0.0)
-
+        )
         self.user_item = mat
-        self.global_mean = float(df[r_col].mean())
-        sim = cosine_similarity(mat.T)
+
+        # Item mean ratings for mean-centered Item-CF
+        self.item_means = mat.mean(axis=0).fillna(self.global_mean)
+
+        # Adjusted cosine / Pearson item similarity on centered ratings
+        centered = mat.sub(self.item_means, axis=1).fillna(0.0)
+        sim = cosine_similarity(centered.T)
         np.fill_diagonal(sim, 0.0)
         self.item_sim = pd.DataFrame(sim, index=mat.columns, columns=mat.columns)
 
@@ -141,44 +147,42 @@ class ItemCFRecommender:
         return self
 
     def predict_rating(self, customer_id, restaurant_id):
-        if self.user_item is None or customer_id not in self.user_item.index or restaurant_id not in self.user_item.columns:
+        if self.user_item is None or restaurant_id not in self.user_item.columns:
             return float(self.global_mean)
-        user_vec = self.user_item.loc[customer_id]
-        rated_items = user_vec[user_vec > 0]
-        if len(rated_items) == 0:
-            return float(self.global_mean)
-        sims = self.item_sim.loc[restaurant_id, rated_items.index]
-        top_sims = sims.nlargest(self.top_neighbors)
-        top_sims = top_sims[top_sims > 0]
+        item_mu = float(self.item_means.get(restaurant_id, self.global_mean))
+        if customer_id not in self.user_item.index:
+            return item_mu
+
+        user_vec = self.user_item.loc[customer_id].dropna()
+        if len(user_vec) == 0:
+            return item_mu
+
+        sims = self.item_sim.loc[restaurant_id, user_vec.index]
+        top_sims = sims[sims > 0].nlargest(self.top_neighbors)
         if len(top_sims) == 0:
-            return float(rated_items.mean())
-        rel_ratings = rated_items.loc[top_sims.index]
-        return float(np.dot(top_sims.values, rel_ratings.values) / top_sims.sum())
+            return item_mu
+
+        rel_ratings = user_vec.loc[top_sims.index]
+        rel_means = self.item_means.loc[top_sims.index]
+        pred = item_mu + float(np.dot(top_sims.values, (rel_ratings - rel_means).values) / np.abs(top_sims.values).sum())
+        return float(np.clip(pred, 1.0, 5.0))
 
     def recommend(self, customer_id, k=5, exclude_seen=True):
         if self.user_item is None or customer_id not in self.user_item.index:
             recs = self.global_popular[:k]
             return [
-                {"restaurant_id": r, "score": 0.0, **self.rest_meta.get(r, {})}
+                {"restaurant_id": r, "score": round(float(self.item_means.get(r, self.global_mean)), 4), **self.rest_meta.get(r, {})}
                 for r in recs
             ]
 
         user_vec = self.user_item.loc[customer_id]
-        seen = set(user_vec[user_vec > 0].index)
-        rated_items = user_vec[user_vec > 0]
+        seen = set(user_vec.dropna().index)
 
         scores = {}
         for item_id in self.user_item.columns:
             if exclude_seen and item_id in seen:
                 continue
-            sims = self.item_sim.loc[item_id, rated_items.index]
-            top_sims = sims.nlargest(self.top_neighbors)
-            top_sims = top_sims[top_sims > 0]
-            if len(top_sims) == 0:
-                scores[item_id] = 0.0
-            else:
-                rel_ratings = rated_items.loc[top_sims.index]
-                scores[item_id] = float(np.dot(top_sims.values, rel_ratings.values) / top_sims.sum())
+            scores[item_id] = self.predict_rating(customer_id, item_id)
 
         ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:k]
         return [

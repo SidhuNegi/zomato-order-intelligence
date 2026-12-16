@@ -6,15 +6,15 @@
 | :--- | ---: | ---: | :---: |
 | Artifact Size < 25 MB | 0.16 MB | < 25.00 MB | **PASS** |
 | ETA RMSE Gain >= 30% | 66.04% | >= 30.00% | **PASS** |
-| Cancel PR-AUC > 0.25 | 0.3170 | > 0.2500 | **PASS** |
+| Cancel PR-AUC > 0.25 | 0.3194 | > 0.2500 | **PASS** |
 
 ## 2. Production API Latency Benchmark (`100` Sequential Requests)
 
 | Metric | Latency (ms) | SLA Target |
 | :--- | ---: | :--- |
-| **P50 (Median)** | 68.90 ms | < 50 ms |
-| **P95** | 99.09 ms | < 100 ms |
-| **P99** | 147.87 ms | < 150 ms |
+| **P50 (Median)** | 87.62 ms | < 50 ms |
+| **P95** | 131.39 ms | < 100 ms |
+| **P99** | 218.72 ms | < 150 ms |
 
 ## 3. Data Drift Monitoring (PSI & Two-Sample KS Test)
 
@@ -38,12 +38,12 @@
 ## 4. Responsible AI: Cross-City Fairness & Error Parity Audit
 
 - **Max ETA MAE Disparity across Cities:** `0.70 min`
-- **Max Cancellation False Positive Rate Disparity:** `7.19%`
+- **Max Cancellation False Positive Rate Disparity:** `6.99%`
 
 | City | Orders | ETA MAE (min) | Actual Cancel Rate | Predicted Flag Rate | False Positive Rate |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Bengaluru | 518 | 3.61 | 6.37% | 14.48% | 12.16% |
-| Delhi | 450 | 3.32 | 5.56% | 11.11% | 8.94% |
-| Hyderabad | 426 | 3.59 | 6.81% | 14.79% | 10.58% |
-| Mumbai | 525 | 3.56 | 5.52% | 18.29% | 15.52% |
-| Pune | 473 | 4.02 | 8.67% | 11.84% | 8.33% |
+| Bengaluru | 518 | 3.61 | 6.37% | 16.80% | 14.43% |
+| Delhi | 450 | 3.32 | 5.56% | 12.67% | 10.35% |
+| Hyderabad | 426 | 3.59 | 6.81% | 15.73% | 11.59% |
+| Mumbai | 525 | 3.56 | 5.52% | 20.19% | 17.34% |
+| Pune | 473 | 4.02 | 8.67% | 15.43% | 11.57% |

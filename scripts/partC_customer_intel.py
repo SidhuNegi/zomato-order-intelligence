@@ -231,7 +231,7 @@ def main():
             f"| {idx} | `{item['restaurant_id']}` | {item['score']:.4f} | {item.get('city', '-')} | {item.get('cuisine', '-')} |"
         )
 
-    with open("reports/partC_customer_intel.md", "w", encoding="utf-8") as f:
+    with open("reports/partC_customer_intelligence.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
     print(

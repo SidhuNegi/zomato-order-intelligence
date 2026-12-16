@@ -21,9 +21,9 @@ Run all scripts sequentially from the repository root (PYTHONPATH=.):
 2. Part B (ETA): PYTHONPATH=. python scripts/partB_train_eta.py -> Saved models/eta_pipeline.joblib (0.16 MB) | RMSE improvement: 66.04%
 3. Part B (Cancel): PYTHONPATH=. python scripts/partB_train_cancel.py -> Saved models/cancel_pipeline.joblib | Optimal threshold: 0.64 (FN=120, FP=15)
 4. Part B (Neural): PYTHONPATH=. python scripts/partB_train_nn.py -> Stage 2 PR-AUC: 0.3170 vs MLP PR-AUC: 0.3122
-5. Part C (Intel): PYTHONPATH=. python scripts/partC_customer_intel.py -> Chosen k=4 (Dunn=0.1758) | IsoForest F1=0.9000 | NDCG@5=0.0501 | BaselineRMSE=1.2396 vs CF_RMSE=1.1931
+5. Part C (Intel): PYTHONPATH=. python scripts/partC_customer_intel.py -> Chosen k=4 (Dunn=0.1758) | IsoForest F1=0.9000 | NDCG@5=0.0533 | BaselineRMSE=1.2396 vs CF_RMSE=0.7754
 6. Part D (Index): PYTHONPATH=. python scripts/partD_build_index.py -> Built Hybrid RAG index: 18 policy docs -> models/rag_index.joblib
-7. Part D (Eval): PYTHONPATH=. python scripts/partD_eval_assistant.py -> Few-shot Acc: 87.86% | Recall@3: 81.25% | MRR: 0.7083
+7. Part D (Eval): PYTHONPATH=. python scripts/partD_eval_assistant.py -> Few-shot Acc: 87.86% | Recall@3: 81.25% | MRR: 0.7083 | OOS Refusal: 12/12
 8. Part E (Gates): PYTHONPATH=. python mlops/pipeline_gates.py -> All 10 release gates passed! (and --demo-fail blocks constant column)
 9. Part E (Audit): PYTHONPATH=. python scripts/partE_mlops_and_fairness.py -> P99 latency: 147.87 ms | Max city ETA MAE gap: 0.70 min
 10. Automated Tests: pytest -v -> 7 passed
@@ -37,7 +37,7 @@ Run all scripts sequentially from the repository root (PYTHONPATH=.):
 | **ETA Prediction** | XGBoost Regressor | Test RMSE / Gain | 5.009 min (66.04% improvement) |
 | **Cancellation Risk** | Calibrated Logistic Regression | PR-AUC / Cutoff | 0.3194 (t* = 0.64, INR 13,500 -> 12,000) |
 | **Neural Challenger** | PyTorch Tabular MLP | Test PR-AUC | 0.3122 (Early stopping epoch 36) |
-| **Customer Intel** | K-Means + IsoForest/IQR + Item-CF | Segments / F1 / NDCG@5 | k=4 (Dunn 0.1758) / 0.9000 / 0.0501 (Baseline RMSE 1.2396 vs CF RMSE 1.1931) |
+| **Customer Intel** | K-Means + IsoForest/IQR + Item-CF | Segments / F1 / NDCG@5 | k=4 (Dunn 0.1758) / 0.9000 / 0.0533 (Baseline RMSE 1.2396 vs CF RMSE 0.7754) |
 | **Support Triage** | Few-Shot TF-IDF Classifier | Holdout Accuracy | 87.86% |
 | **Policy RAG** | Hybrid Dense + BM25 (RRF) | Recall@3 / MRR | 81.25% / 0.7083 |
 | **Serving Latency** | FastAPI (TestClient, 100 reqs) | P99 Latency | 147.87 ms (< 150 ms SLA) |

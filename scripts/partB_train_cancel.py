@@ -299,7 +299,7 @@ def main():
         f"**Saved Artifact:** `{model_path}` (`{size_mb:.2f} MB` < 25 MB limit, winner: `{best_name}`).",
     ]
 
-    with open("reports/partB_cancel_model.md", "w", encoding="utf-8") as f:
+    with open("reports/partB_cancel_risk.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
     print(f"\nSaved {model_path} ({size_mb:.2f} MB) | Optimal threshold: {opt_thresh:.3f} | Test cost: ₹{cost_default:,.0f} -> ₹{cost_opt:,.0f}")

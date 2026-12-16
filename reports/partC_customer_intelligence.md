@@ -39,15 +39,15 @@
 ## 3. Item-Based Collaborative Filtering Recommender
 
 - **Interaction Matrix:** `2996` users x `80` restaurants (`19694` interactions, cosine similarity with top-10 neighbors).
-- **Leave-One-Out Evaluation (`n = 2387` active users):** `Precision@5 = 0.0167`, `Recall@5 = 0.0834`, `NDCG@5 = 0.0501`, `Global-Mean Baseline RMSE = 1.2396` vs. `Item-Based CF RMSE = 1.1931`.
+- **Leave-One-Out Evaluation (`n = 2387` active users):** `Precision@5 = 0.0183`, `Recall@5 = 0.0913`, `NDCG@5 = 0.0533`, `Global-Mean Baseline RMSE = 1.2396` vs. `Item-Based CF RMSE = 0.7754`.
 - **Saved Artifact:** `models/recommender.joblib` (`0.104 MB` < 25 MB limit).
 
 ### Sample Top-5 Recommendations for `1`
 
 | Rank | Restaurant ID | Predicted Score | City | Cuisine |
 | ---: | :--- | ---: | :--- | :--- |
-| 1 | `58` | 2.2552 | - | Chinese |
-| 2 | `71` | 2.2374 | - | Chinese |
-| 3 | `11` | 2.2332 | - | Pizza |
-| 4 | `48` | 2.2280 | - | North Indian |
-| 5 | `4` | 2.2271 | - | Biryani |
+| 1 | `28` | 3.0498 | - | Pizza |
+| 2 | `23` | 3.0263 | - | Pizza |
+| 3 | `12` | 3.0127 | - | Pizza |
+| 4 | `32` | 2.9755 | - | Pizza |
+| 5 | `72` | 2.9684 | - | Desserts |

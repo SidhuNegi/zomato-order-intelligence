@@ -170,7 +170,7 @@ def main():
             f"| {frow['city']} | {int(frow['orders'])} | {frow['eta_mae']:.2f} | {frow['actual_cancel_rate']*100:.2f}% | {frow['predicted_flag_rate']*100:.2f}% | {frow['false_positive_rate']*100:.2f}% |"
         )
 
-    with open("reports/partE_mlops_fairness.md", "w", encoding="utf-8") as f:
+    with open("reports/partE_serving_and_responsible_ai.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
     print(f"Part E audit complete! P99 latency: {p99:.2f} ms | Max city ETA MAE gap: {mae_gap:.2f} min")

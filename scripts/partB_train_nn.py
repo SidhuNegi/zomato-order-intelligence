@@ -239,7 +239,7 @@ def main():
         "- **Rationale:** On ~9.5k tabular rows with engineered interaction terms (`dist_x_load`, `value_per_item`) and one-hot categoricals, linear/tree models achieve strong PR-AUC with deterministic sub-millisecond single-row latency, native explainability, and zero PyTorch runtime overhead in the serving container.",
     ]
 
-    with open("reports/partB_nn_challenger.md", "w", encoding="utf-8") as f:
+    with open("reports/partB_neural_challenger.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
     print(f"Stage 2 PR-AUC: {s2_metrics['pr_auc']:.4f} (Cost: ₹{s2_metrics['cost']:,.0f}) vs MLP PR-AUC: {nn_metrics['pr_auc']:.4f} (Cost: ₹{nn_metrics['cost']:,.0f})")
