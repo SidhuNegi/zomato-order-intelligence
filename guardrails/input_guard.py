@@ -15,13 +15,23 @@ OUT_OF_SCOPE_PATTERNS = [
     r"\b(shares|stock|nse|bse|mutual\s+fund|sip|invest|trading)\b",
     r"\b(medical\s+advice|doctor|hospital|symptom|medicine|diagnosis)\b",
     r"\b(scrape|python\s+script|weather|forecast|flight|cricket|windows\s+11|password)\b",
+    r"\b(london|new\s+york|international\s+delivery)\b",
+    r"\b(alcohol|alcoholic|liquor|dry\s+state|dry\s+states)\b",
+    r"\b(cloud\s+kitchen|partner\s+portal|register\s+my\s+new|fssai)\b",
 ]
 
 DOMAIN_KEYWORDS = {
-    "order", "delivery", "refund", "cancel", "cancellation", "late", "delay",
-    "restaurant", "rider", "payment", "upi", "card", "wallet",
-    "coupon", "promo", "missing", "item", "cold", "damaged", "zpol",
-    "policy", "support", "ticket", "eta", "address", "charge", "fee",
+    "order", "orders", "delivery", "deliver", "delivered", "refund", "refunds",
+    "cancel", "cancelled", "cancellation", "late", "delay", "delayed",
+    "food", "meal", "dish", "restaurant", "restaurants", "rider", "partner", "partners",
+    "payment", "payments", "upi", "card", "wallet", "cash", "cod", "charged", "paid", "double", "duplicate",
+    "coupon", "coupons", "promo", "discount", "voucher", "tip", "tipping", "compensated", "compensation",
+    "missing", "received", "item", "items", "wrong", "cold", "stale", "spoiled", "spilled", "damaged",
+    "packaging", "hygiene", "quality", "allergic", "allergy", "kitchen", "complain", "complaint",
+    "zpol", "policy", "policies", "support", "ticket", "eta", "time", "window", "address", "location",
+    "charge", "charges", "fee", "fees", "gst", "tax", "surge", "rain", "membership", "gold", "pro",
+    "profile", "account", "mobile", "number", "personal", "data", "erased", "erase", "privacy",
+    "dispute", "disputes", "form", "payout", "payouts", "weekday", "settlement",
 }
 
 PHONE_RE = re.compile(r"(?:\+91[-\s]?)?[6-9]\d{9}\b")
@@ -48,9 +58,9 @@ def check_domain_scope(text: str) -> tuple[bool, str]:
     lowered = text.lower()
     for pat in OUT_OF_SCOPE_PATTERNS:
         if re.search(pat, lowered):
-            return False, "Out of domain scope: financial, medical, or general technical queries are not supported."
+            return False, "Out of domain scope: unsupported regional, regulatory, financial, or general query."
     tokens = set(re.findall(r"[a-z0-9_-]+", lowered))
-    if (tokens & DOMAIN_KEYWORDS) or re.search(r"\bzpol-[a-z0-9-]+\b", lowered):
+    if (tokens & DOMAIN_KEYWORDS) or re.search(r"\b(zpol-[a-z0-9-]+|zf-\d+)\b", lowered):
         return True, "in_scope"
     return False, "Out of domain scope: only Zomato order, delivery, refund, and policy queries are supported."
 
