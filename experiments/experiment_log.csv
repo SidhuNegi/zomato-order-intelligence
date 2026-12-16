@@ -1,11 +1,14 @@
-run_id,part,model,split,primary_metric,value,notes
-EXP-01,Part B - ETA,Dummy Mean Baseline,test,RMSE,14.75,R2=-0.0001; predicts training mean delivery_time_min
-EXP-02,Part B - ETA,Linear Regression,test,RMSE,5.086,R2=0.8811; CV RMSE=4.905
-EXP-03,Part B - ETA,Gradient Boosting,test,RMSE,5.04,R2=0.8833; CV RMSE=4.948
-EXP-04,Part B - ETA,XGBoost Regressor,test,RMSE,5.009,Selected production ETA model (R2=0.8847; 66.04% RMSE improvement)
-EXP-05,Part B - Cancel,Dummy Stratified Baseline,test,PR-AUC,0.0651,ROC-AUC=0.4953
-EXP-06,Part B - Cancel,Logistic Regression (balanced),test,PR-AUC,0.3194,"Selected production model (ROC-AUC=0.8096; t*=0.680; cost INR 31,360 -> 25,260)"
-EXP-07,Part B - Cancel,PyTorch Tabular MLP,test,PR-AUC,0.3122,"Early stopping epoch 36 (best val PR-AUC=0.3419; test cost INR 28,100)"
-EXP-08,Part C - Intel,KMeans + IsoForest + Item-CF,test,NDCG@5,0.0501,Chosen k=4 segments; IsoForest F1=0.9000
-EXP-09,Part D - Triage,Few-Shot TF-IDF Classifier,holdout,Accuracy,0.8786,8 exemplars per class across 6 support categories
-EXP-10,Part D - RAG,Hybrid Dense TF-IDF + BM25 (RRF),golden_16,Recall@3,0.8125,MRR=0.7083 across 18 ZPOL policy documents
+run_id,model,data_version,params_json,cv_rmse_mean,cv_rmse_std,val_rmse,test_rmse,test_mae,test_r2,notes
+EXP-01,DummyMean,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,{},14.5775,0.3109,14.4211,,,,Baseline predicting training target mean
+EXP-02,LinearRegression,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""fit_intercept"": true}",4.9455,0.1923,4.7588,,,,OLS baseline on preprocessed features
+EXP-03,Ridge,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""alpha"": 1.0}",4.9455,0.1922,4.7587,,,,L2 regularized linear baseline
+EXP-04,Ridge,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""alpha"": 10.0}",4.9457,0.1917,4.7582,,,,Stronger L2 penalty
+EXP-05,Ridge,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""alpha"": 50.0}",4.952,0.189,4.7601,,,,High regularization ablation
+EXP-06,RandomForest,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""n_estimators"": 100, ""max_depth"": 10}",5.4201,0.1717,5.2094,,,,Shallow RF depth=10
+EXP-07,RandomForest,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""n_estimators"": 150, ""max_depth"": 16}",5.3995,0.178,5.1708,,,,Deeper RF depth=16
+EXP-08,GradientBoosting,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""n_estimators"": 150, ""learning_rate"": 0.08, ""max_depth"": 4}",4.9699,0.1771,4.8661,,,,Sklearn GBDT lr=0.08
+EXP-09,GradientBoosting,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""n_estimators"": 250, ""learning_rate"": 0.05, ""max_depth"": 5}",5.013,0.1629,4.8807,,,,Sklearn GBDT lr=0.05 depth=5
+EXP-10,XGBRegressor,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""n_estimators"": 200, ""learning_rate"": 0.08, ""max_depth"": 5}",5.0439,0.1684,4.8757,,,,XGBoost grid search run 1
+EXP-11,XGBRegressor,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""n_estimators"": 300, ""learning_rate"": 0.05, ""max_depth"": 6, ""subsample"": 0.85}",5.0708,0.194,4.9406,,,,XGBoost grid search run 2
+EXP-12,XGBRegressor,6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""n_estimators"": 350, ""learning_rate"": 0.04, ""max_depth"": 6, ""colsample_bytree"": 0.85}",5.0536,0.1678,4.8923,,,,XGBoost grid search run 3 (best val)
+FINAL,XGBRegressor (Production Pipeline),6562cc15e32b27fb224cf0a0f5969257d14c6c5bbd044721afbdfeaa6167a411,"{""colsample_bytree"": 0.85, ""learning_rate"": 0.05, ""max_depth"": 5, ""n_estimators"": 220, ""random_state"": 42, ""subsample"": 0.85}",5.0536,0.1678,4.8923,5.0089,3.62,0.8847,Locked production ETA artifact evaluated once on holdout test split
