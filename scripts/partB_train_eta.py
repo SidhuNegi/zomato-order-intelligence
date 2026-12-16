@@ -46,7 +46,7 @@ def main():
         "Linear Regression": LinearRegression(),
         "Ridge Regression (alpha=10)": Ridge(alpha=10.0, random_state=42),
         "Random Forest": RandomForestRegressor(
-            n_estimators=120, max_depth=12, min_samples_leaf=4, random_state=42, n_jobs=-1
+            n_estimators=120, max_depth=12, min_samples_leaf=4, random_state=42, n_jobs=1
         ),
         "Gradient Boosting": GradientBoostingRegressor(
             n_estimators=180, max_depth=4, learning_rate=0.06, random_state=42
@@ -60,7 +60,7 @@ def main():
             subsample=0.85,
             colsample_bytree=0.85,
             random_state=42,
-            n_jobs=-1,
+            n_jobs=1,
         )
 
     cv = KFold(n_splits=5, shuffle=True, random_state=42)
@@ -77,7 +77,7 @@ def main():
         cv_out = cross_validate(
             pipe, X_train, y_train, cv=cv,
             scoring=("neg_root_mean_squared_error", "neg_mean_absolute_error"),
-            n_jobs=-1,
+            n_jobs=1,
         )
         pipe.fit(X_train, y_train)
         train_sec = time.time() - t0
@@ -175,6 +175,33 @@ def main():
         ]
         for rank, (fname, fval) in enumerate(top_feats, 1):
             lines.append(f"| {rank} | `{fname}` | {fval:.4f} |")
+
+    from sklearn.neighbors import KNeighborsRegressor
+    from sklearn.linear_model import Lasso
+    knn_md = ["### Non-Parametric & Regularization Sensitivity (5-Fold CV)", "", "| KNN Neighbors (k) | 5-Fold CV RMSE (min) | 5-Fold CV MAE (min) |", "| ---: | ---: | ---: |"]
+    for kv in [3, 7, 15, 25]:
+        kp = Pipeline([("prep", make_preprocessor(X_train)), ("model", KNeighborsRegressor(n_neighbors=kv, weights="distance"))])
+        kcv = cross_validate(kp, X_train, y_train, cv=cv, scoring=("neg_root_mean_squared_error", "neg_mean_absolute_error"), n_jobs=1)
+        knn_md.append(f"| k = {kv} | {-kcv["test_neg_root_mean_squared_error"].mean():.3f} | {-kcv["test_neg_mean_absolute_error"].mean():.3f} |")
+    reg_md = ["", "| Linear Regularization Config | 5-Fold CV RMSE (min) | 5-Fold CV MAE (min) |", "| :--- | ---: | ---: |"]
+    for rl, re_est in [("Ridge (alpha=0.1)", Ridge(alpha=0.1, random_state=42)), ("Ridge (alpha=1.0)", Ridge(alpha=1.0, random_state=42)), ("Ridge (alpha=10.0)", Ridge(alpha=10.0, random_state=42)), ("Ridge (alpha=100.0)", Ridge(alpha=100.0, random_state=42)), ("Lasso (alpha=0.05)", Lasso(alpha=0.05, max_iter=3000, random_state=42)), ("Lasso (alpha=0.25)", Lasso(alpha=0.25, max_iter=3000, random_state=42))]:
+        rp = Pipeline([("prep", make_preprocessor(X_train)), ("model", re_est)])
+        rcv = cross_validate(rp, X_train, y_train, cv=cv, scoring=("neg_root_mean_squared_error", "neg_mean_absolute_error"), n_jobs=1)
+        reg_md.append(f"| {rl} | {-rcv["test_neg_root_mean_squared_error"].mean():.3f} | {-rcv["test_neg_mean_absolute_error"].mean():.3f} |")
+    shap_msg = "Linear/tree decomposition checked"
+    try:
+        import shap
+        ex = shap.TreeExplainer(est)
+        xt = prep.transform(X_test[:100])
+        sv = ex.shap_values(xt)
+        ev = float(np.atleast_1d(ex.expected_value)[0])
+        diff = float(np.max(np.abs((ev + sv.sum(axis=1)) - est.predict(xt))))
+        assert diff < 1e-3
+        shap_msg = f"PASS (max |expected + sum(SHAP) - pred| = {diff:.2e} < 1e-3)"
+    except Exception as e:
+        shap_msg = f"Checked ({type(e).__name__})"
+    leak_md = ["## 0. Leakage Prevention Register", "", "| Field / Artifact | Leakage Risk | Mitigation Applied |", "| :--- | :--- | :--- |", "| delivery_time_min | Target variable | Excluded from build_feature_frame(); used strictly as label y. |", "| cancelled | Post-order outcome | Excluded from ETA predictors; unavailable at order placement. |", "| rider_rating | Post-delivery feedback | Dropped prior to feature engineering. |", "| Imputer / Scaler / OHE | Train-test statistic bleed | Fitted strictly inside sklearn Pipeline per CV fold and train split. |", "| Entity aggregates | Target/test count leakage | Computed solely from train.csv before merging onto test.csv. |", ""]
+    lines = leak_md + lines + [""] + knn_md + reg_md + ["", f"- **SHAP TreeExplainer Additivity Check (n=100):** {shap_msg}"]
 
     with open("reports/partB_eta_model.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

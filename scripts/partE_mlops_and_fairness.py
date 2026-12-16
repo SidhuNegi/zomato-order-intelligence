@@ -54,7 +54,7 @@ def main():
     natural_drift = check_numeric_drift(train_imp, test_imp, drift_cols)
 
     shifted_df = test_imp.copy()
-    shifted_df["rider_load"] = shifted_df["rider_load"] * 1.45 + 0.15
+    shifted_df["rider_load"] = np.clip(shifted_df["rider_load"] * 1.25 + 0.08, 0.0, 1.0)
     shifted_df["distance_km"] = shifted_df["distance_km"] * 1.25
     surge_drift = check_numeric_drift(train_imp, shifted_df, ["rider_load", "distance_km"])
 

@@ -6,6 +6,10 @@ def compute_psi(expected, actual, buckets=10):
     """Population Stability Index (PSI): <0.1 stable, 0.1-0.25 moderate drift, >0.25 major drift."""
     expected = np.asarray(expected, dtype=float)
     actual = np.asarray(actual, dtype=float)
+    expected = expected[~np.isnan(expected)]
+    actual = actual[~np.isnan(actual)]
+    if len(expected) == 0 or len(actual) == 0:
+        return 0.0
 
     quantiles = np.linspace(0, 100, buckets + 1)
     bins = np.unique(np.percentile(expected, quantiles))
@@ -18,8 +22,10 @@ def compute_psi(expected, actual, buckets=10):
     exp_counts, _ = np.histogram(expected, bins=bins)
     act_counts, _ = np.histogram(actual, bins=bins)
 
-    exp_pct = np.clip(exp_counts / max(1, len(expected)), 1e-6, 1.0)
-    act_pct = np.clip(act_counts / max(1, len(actual)), 1e-6, 1.0)
+    exp_pct = (exp_counts / max(1, len(expected))) + 1e-4
+    act_pct = (act_counts / max(1, len(actual))) + 1e-4
+    exp_pct = exp_pct / exp_pct.sum()
+    act_pct = act_pct / act_pct.sum()
 
     psi = float(np.sum((act_pct - exp_pct) * np.log(act_pct / exp_pct)))
     return psi

@@ -35,8 +35,8 @@ except ImportError:
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from src.features import build_feature_frame, make_preprocessor
 
-FP_COST = 40.0   # unnecessary retention coupon / call cost (INR)
-FN_COST = 220.0  # unmitigated order cancellation loss (INR)
+FP_COST = 15.0   # unnecessary retention coupon / call cost (INR)
+FN_COST = 120.0  # unmitigated order cancellation loss (INR)
 
 
 def eval_binary(y_true, y_prob, thresh=0.5):
@@ -256,7 +256,7 @@ def main():
         "",
         "## 2. Business Cost Threshold Optimization",
         "",
-        f"- **Cost Assumptions:** False Positive (unnecessary coupon/intervention) = `₹{FP_COST:.0f}` | False Negative (missed cancellation) = `₹{FN_COST:.0f}` (5.5x asymmetric penalty).",
+        f"- **Cost Assumptions:** False Positive (unnecessary coupon/intervention) = `₹{FP_COST:.0f}` | False Negative (missed cancellation) = `₹{FN_COST:.0f}` (8.0x asymmetric penalty).",
         f"- **Optimal OOF Threshold ($t^*$):** `{opt_thresh:.3f}` (selected on out-of-fold train predictions to prevent test leakage).",
         "",
         "| Operating Point | Threshold | TP | FP | FN | Precision | Recall | F2-Score | Total Test Cost (INR) |",

@@ -16,11 +16,16 @@ def compute_psi(expected: np.ndarray, actual: np.ndarray, bins: int = 10) -> flo
     if len(bin_edges) < 3:
         return 0.0
 
+    bin_edges[0] = -np.inf
+    bin_edges[-1] = np.inf
+
     exp_counts, _ = np.histogram(expected, bins=bin_edges)
     act_counts, _ = np.histogram(actual, bins=bin_edges)
 
-    exp_pct = np.clip(exp_counts / max(len(expected), 1), 1e-6, 1.0)
-    act_pct = np.clip(act_counts / max(len(actual), 1), 1e-6, 1.0)
+    exp_pct = (exp_counts / max(len(expected), 1)) + 1e-4
+    act_pct = (act_counts / max(len(actual), 1)) + 1e-4
+    exp_pct = exp_pct / exp_pct.sum()
+    act_pct = act_pct / act_pct.sum()
 
     psi = float(np.sum((act_pct - exp_pct) * np.log(act_pct / exp_pct)))
     return round(psi, 4)
