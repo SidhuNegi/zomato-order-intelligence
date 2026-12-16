@@ -11,8 +11,8 @@ def compute_psi(expected: np.ndarray, actual: np.ndarray, bins: int = 10) -> flo
     if len(expected) == 0 or len(actual) == 0:
         return 0.0
 
-    quantiles = np.linspace(0, 100, bins + 1)
-    bin_edges = np.unique(np.percentile(expected, quantiles))
+    quantiles = np.linspace(0.0, 1.0, bins + 1)
+    bin_edges = np.unique(np.quantile(expected, quantiles))
     if len(bin_edges) < 3:
         return 0.0
 
@@ -22,10 +22,8 @@ def compute_psi(expected: np.ndarray, actual: np.ndarray, bins: int = 10) -> flo
     exp_counts, _ = np.histogram(expected, bins=bin_edges)
     act_counts, _ = np.histogram(actual, bins=bin_edges)
 
-    exp_pct = (exp_counts / max(len(expected), 1)) + 1e-4
-    act_pct = (act_counts / max(len(actual), 1)) + 1e-4
-    exp_pct = exp_pct / exp_pct.sum()
-    act_pct = act_pct / act_pct.sum()
+    exp_pct = np.where(exp_counts == 0, 1e-4, exp_counts / max(len(expected), 1))
+    act_pct = np.where(act_counts == 0, 1e-4, act_counts / max(len(actual), 1))
 
     psi = float(np.sum((act_pct - exp_pct) * np.log(act_pct / exp_pct)))
     return round(psi, 4)

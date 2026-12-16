@@ -33,7 +33,6 @@ def main():
     cancel_probs = cancel_pipe.predict_proba(X_test)[:, 1]
     cancel_preds = (cancel_probs >= cancel_thresh).astype(int)
 
-    # 1. Automated Release Gates
     eta_rmse = float(np.sqrt(mean_squared_error(y_eta, eta_preds)))
     dummy_rmse = float(np.sqrt(mean_squared_error(y_eta, np.full_like(y_eta, train_imp["delivery_time_min"].mean()))))
     rmse_gain = (dummy_rmse - eta_rmse) / dummy_rmse * 100.0
@@ -49,16 +48,14 @@ def main():
     ]
     assert all(g[3] for g in gates), "One or more release gates failed!"
 
-    # 2. Data Drift Check (Train vs Holdout Test + Simulated Rain Surge Shift)
-    drift_cols = ["distance_km", "prep_time_min", "rider_load", "order_value_inr", "items"]
+    drift_cols = ["distance_km", "prep_time_min", "rider_load", "order_value_inr", "items", "promo_used"]
     natural_drift = check_numeric_drift(train_imp, test_imp, drift_cols)
 
     shifted_df = test_imp.copy()
-    shifted_df["rider_load"] = np.clip(shifted_df["rider_load"] * 1.25 + 0.08, 0.0, 1.0)
-    shifted_df["distance_km"] = shifted_df["distance_km"] * 1.25
+    shifted_df["rider_load"] = shifted_df["rider_load"] + 1.0
+    shifted_df["distance_km"] = shifted_df["distance_km"] * 1.15
     surge_drift = check_numeric_drift(train_imp, shifted_df, ["rider_load", "distance_km"])
 
-    # 3. Responsible AI Fairness Audit across Cities
     eval_df = test_raw[["city", "delivery_time_min", "cancelled"]].copy()
     eval_df["eta_pred"] = eta_preds
     eval_df["cancel_pred"] = cancel_preds
@@ -66,21 +63,31 @@ def main():
     fairness_rows = []
     for city, grp in eval_df.groupby("city"):
         mae_c = float(mean_absolute_error(grp["delivery_time_min"], grp["eta_pred"]))
+        pos = grp[grp["cancelled"] == 1]
         neg = grp[grp["cancelled"] == 0]
+        flagged = grp[grp["cancel_pred"] == 1]
+        tpr_c = float((pos["cancel_pred"] == 1).mean()) if len(pos) > 0 else 0.0
+        prec_c = float((flagged["cancelled"] == 1).mean()) if len(flagged) > 0 else 0.0
         fpr_c = float((neg["cancel_pred"] == 1).mean()) if len(neg) > 0 else 0.0
+        sel_rate = float(grp["cancel_pred"].mean())
         fairness_rows.append({
             "city": city,
             "orders": len(grp),
             "eta_mae": mae_c,
             "actual_cancel_rate": float(grp["cancelled"].mean()),
-            "predicted_flag_rate": float(grp["cancel_pred"].mean()),
+            "predicted_flag_rate": sel_rate,
+            "tpr": tpr_c,
+            "precision": prec_c,
             "false_positive_rate": fpr_c,
         })
     fair_df = pd.DataFrame(fairness_rows)
     mae_gap = float(fair_df["eta_mae"].max() - fair_df["eta_mae"].min())
+    dp_diff = float(fair_df["predicted_flag_rate"].max() - fair_df["predicted_flag_rate"].min())
+    eo_diff = float(fair_df["tpr"].max() - fair_df["tpr"].min())
+    sel_ratio = float(fair_df["predicted_flag_rate"].min() / max(fair_df["predicted_flag_rate"].max(), 1e-8))
+    di_status = "FLAGGED (< 0.80 four-fifths threshold)" if sel_ratio < 0.80 else "PASS (>= 0.80 four-fifths threshold)"
     fpr_gap = float(fair_df["false_positive_rate"].max() - fair_df["false_positive_rate"].min())
 
-    # 4. API Latency Benchmark (100 live FastAPI requests)
     client = TestClient(app)
     sample_payload = {
         "order_id": "ORD_BENCH",
@@ -112,7 +119,6 @@ def main():
     p95 = float(np.percentile(latencies, 95))
     p99 = float(np.percentile(latencies, 99))
 
-    # Write Report
     os.makedirs("reports", exist_ok=True)
     lines = [
         "# Part E: MLOps Monitoring, API Latency & Responsible AI Fairness Report",
@@ -159,21 +165,23 @@ def main():
         "",
         "## 4. Responsible AI: Cross-City Fairness & Error Parity Audit",
         "",
-        f"- **Max ETA MAE Disparity across Cities:** `{mae_gap:.2f} min`",
-        f"- **Max Cancellation False Positive Rate Disparity:** `{fpr_gap*100:.2f}%`",
+        f"- **Demographic Parity Difference (Max - Min Flag Rate):** `{dp_diff*100:.2f}%` (`{dp_diff:.4f}`)",
+        f"- **Equal-Opportunity Difference (Max - Min TPR):** `{eo_diff*100:.2f}%` (`{eo_diff:.4f}`)",
+        f"- **Selection Ratio (Min / Max Flag Rate):** `{sel_ratio:.4f}` -- **{di_status}**",
+        f"- **Max ETA MAE Disparity:** `{mae_gap:.2f} min` | **Max FPR Disparity:** `{fpr_gap*100:.2f}%`",
         "",
-        "| City | Orders | ETA MAE (min) | Actual Cancel Rate | Predicted Flag Rate | False Positive Rate |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: |",
+        "| City | Orders | ETA MAE (min) | Actual Cancel Rate | Predicted Flag Rate | True Positive Rate (TPR) | Precision | False Positive Rate |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for _, frow in fair_df.iterrows():
         lines.append(
-            f"| {frow['city']} | {int(frow['orders'])} | {frow['eta_mae']:.2f} | {frow['actual_cancel_rate']*100:.2f}% | {frow['predicted_flag_rate']*100:.2f}% | {frow['false_positive_rate']*100:.2f}% |"
+            f"| {frow['city']} | {int(frow['orders'])} | {frow['eta_mae']:.2f} | {frow['actual_cancel_rate']*100:.2f}% | {frow['predicted_flag_rate']*100:.2f}% | {frow['tpr']*100:.2f}% | {frow['precision']*100:.2f}% | {frow['false_positive_rate']*100:.2f}% |"
         )
 
     with open("reports/partE_serving_and_responsible_ai.md", "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(chr(10).join(lines) + chr(10))
 
-    print(f"Part E audit complete! P99 latency: {p99:.2f} ms | Max city ETA MAE gap: {mae_gap:.2f} min")
+    print(f"Part E audit complete! Surge rider_load PSI: {surge_drift[0]['psi']:.4f} | Selection Ratio: {sel_ratio:.4f}")
 
 
 if __name__ == "__main__":

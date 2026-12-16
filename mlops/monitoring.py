@@ -11,8 +11,8 @@ def compute_psi(expected, actual, buckets=10):
     if len(expected) == 0 or len(actual) == 0:
         return 0.0
 
-    quantiles = np.linspace(0, 100, buckets + 1)
-    bins = np.unique(np.percentile(expected, quantiles))
+    quantiles = np.linspace(0.0, 1.0, buckets + 1)
+    bins = np.unique(np.quantile(expected, quantiles))
     if len(bins) < 3:
         return 0.0
 
@@ -22,10 +22,8 @@ def compute_psi(expected, actual, buckets=10):
     exp_counts, _ = np.histogram(expected, bins=bins)
     act_counts, _ = np.histogram(actual, bins=bins)
 
-    exp_pct = (exp_counts / max(1, len(expected))) + 1e-4
-    act_pct = (act_counts / max(1, len(actual))) + 1e-4
-    exp_pct = exp_pct / exp_pct.sum()
-    act_pct = act_pct / act_pct.sum()
+    exp_pct = np.where(exp_counts == 0, 1e-4, exp_counts / max(1, len(expected)))
+    act_pct = np.where(act_counts == 0, 1e-4, act_counts / max(1, len(actual)))
 
     psi = float(np.sum((act_pct - exp_pct) * np.log(act_pct / exp_pct)))
     return psi
