@@ -3,6 +3,9 @@ import sys
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.spatial.distance import cdist
+from sklearn.metrics import average_precision_score, f1_score, precision_score, recall_score
+from sklearn.preprocessing import StandardScaler
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from src.customer_intel import (
@@ -14,11 +17,63 @@ from src.customer_intel import (
 )
 
 
+def compute_dunn_index(X_scaled: np.ndarray, labels: np.ndarray) -> float:
+    unique_clusters = np.unique(labels)
+    if len(unique_clusters) < 2:
+        return 0.0
+    centroids = np.array([X_scaled[labels == c].mean(axis=0) for c in unique_clusters])
+    inter_dists = cdist(centroids, centroids)
+    np.fill_diagonal(inter_dists, np.inf)
+    min_inter = float(inter_dists.min())
+
+    max_intra = 0.0
+    for c in unique_clusters:
+        pts = X_scaled[labels == c]
+        if len(pts) > 1:
+            sample_pts = pts[:300]
+            intra = float(cdist(sample_pts, sample_pts).max())
+            max_intra = max(max_intra, intra)
+    return round(min_inter / max(max_intra, 1e-8), 4)
+
+
+def evaluate_iqr_rule(all_orders: pd.DataFrame, anomaly_truth: pd.DataFrame) -> dict:
+    other_cols = [c for c in anomaly_truth.columns if c != "order_id"]
+    if other_cols:
+        merged = all_orders.merge(anomaly_truth, on="order_id", how="inner")
+        y_true = merged[other_cols[0]].astype(int).to_numpy()
+        df_eval = merged
+    else:
+        anom_ids = set(anomaly_truth["order_id"].tolist())
+        y_true = all_orders["order_id"].isin(anom_ids).astype(int).to_numpy()
+        df_eval = all_orders
+
+    check_cols = [c for c in ["order_value_inr", "delivery_time_min", "distance_km"] if c in df_eval.columns]
+
+    outlier_score = np.zeros(len(df_eval), dtype=float)
+    flagged_mask = np.zeros(len(df_eval), dtype=bool)
+    for col in check_cols:
+        q1, q3 = np.percentile(df_eval[col].dropna(), [25, 75])
+        iqr = max(q3 - q1, 1e-6)
+        upper = q3 + 1.5 * iqr
+        lower = q1 - 1.5 * iqr
+        col_flag = (df_eval[col] > upper) | (df_eval[col] < lower)
+        flagged_mask |= col_flag.to_numpy()
+        outlier_score = np.maximum(outlier_score, np.abs(df_eval[col].to_numpy() - np.median(df_eval[col])) / iqr)
+
+    y_pred = flagged_mask.astype(int)
+    return {
+        "flagged": int(y_pred.sum()),
+        "precision": float(precision_score(y_true, y_pred, zero_division=0)),
+        "recall": float(recall_score(y_true, y_pred, zero_division=0)),
+        "f1": float(f1_score(y_true, y_pred, zero_division=0)),
+        "pr_auc": float(average_precision_score(y_true, outlier_score)),
+    }
+
+
 def evaluate_recommender(interactions_df, restaurants_df, k=5, seed=42):
     rng = np.random.default_rng(seed)
     u_col, i_col, r_col = resolve_interaction_cols(interactions_df)
 
-    # Hold out 1 interaction per active user (>= 5 interactions)
     counts = interactions_df[u_col].value_counts()
     eval_users = counts[counts >= 5].index.tolist()
 
@@ -34,14 +89,20 @@ def evaluate_recommender(interactions_df, restaurants_df, k=5, seed=42):
             pick_pool = u_rows
         chosen_idx = int(rng.choice(pick_pool.index.to_numpy()))
         train_indices.remove(chosen_idx)
-        holdout_rows.append((uid, interactions_df.loc[chosen_idx, i_col]))
+        actual_val = float(interactions_df.loc[chosen_idx, r_col]) if r_col is not None else 1.0
+        holdout_rows.append((uid, interactions_df.loc[chosen_idx, i_col], actual_val))
 
     train_inter = interactions_df.loc[sorted(train_indices)].reset_index(drop=True)
     rec = ItemCFRecommender(top_neighbors=10).fit(train_inter, restaurants_df)
 
-    prec_list, rec_list, ndcg_list = [], [], []
-    for uid, target_rid in holdout_rows:
-        top_recs = [r["restaurant_id"] for r in rec.recommend(uid, k=k, exclude_seen=True)]
+    prec_list, rec_list, ndcg_list, sq_err_list = [], [], [], []
+    for uid, target_rid, actual_val in holdout_rows:
+        all_recs = rec.recommend(uid, k=max(k, 50), exclude_seen=True)
+        top_recs = [r["restaurant_id"] for r in all_recs[:k]]
+        score_map = {r["restaurant_id"]: float(r["score"]) for r in all_recs}
+        pred_score = score_map.get(target_rid, float(np.mean(list(score_map.values()))) if score_map else 0.0)
+        sq_err_list.append((pred_score - actual_val) ** 2)
+
         hit = 1.0 if target_rid in top_recs else 0.0
         prec_list.append(hit / k)
         rec_list.append(hit)
@@ -56,6 +117,7 @@ def evaluate_recommender(interactions_df, restaurants_df, k=5, seed=42):
         "precision_at_5": float(np.mean(prec_list)),
         "recall_at_5": float(np.mean(rec_list)),
         "ndcg_at_5": float(np.mean(ndcg_list)),
+        "rating_rmse": float(np.sqrt(np.mean(sq_err_list))),
     }
 
 
@@ -71,9 +133,11 @@ def main():
 
     u_col, i_col, _ = resolve_interaction_cols(interactions)
 
-    # 1. Customer Segmentation (K-Means + PCA)
+    # 1. Customer Segmentation (K-Means + PCA + Dunn Index)
     cust_feat, num_cols = build_customer_features(all_orders, customers)
     cust_seg, k_scores, pca_var, chosen_k = run_segmentation(cust_feat, num_cols, seed=42)
+    X_scaled = StandardScaler().fit_transform(cust_feat[num_cols].fillna(0))
+    dunn_idx = compute_dunn_index(X_scaled, cust_seg["cluster"].to_numpy())
 
     cluster_profile = cust_seg.groupby("cluster").agg(
         customers=("customer_id", "count"),
@@ -83,8 +147,9 @@ def main():
         cancel_rate=("cancel_rate", "mean"),
     ).reset_index()
 
-    # 2. Anomaly Detection
+    # 2. Anomaly Detection (Isolation Forest vs Z-Score vs Tukey IQR)
     anom_res = detect_anomalies(all_orders, anomaly_truth, seed=42)
+    iqr_m = evaluate_iqr_rule(all_orders, anomaly_truth)
 
     # 3. Item-Based Collaborative Filtering Recommender
     rec_metrics = evaluate_recommender(interactions, restaurants, k=5, seed=42)
@@ -107,7 +172,7 @@ def main():
         "## 1. Customer Segmentation (K-Means & PCA)",
         "",
         f"- **Customers Segmented:** `{len(cust_seg)}` across `{chosen_k}` clusters using `{len(num_cols)}` standardized RFM & behavioral features.",
-        f"- **PCA Explained Variance:** PC1 = `{pca_var[0]*100:.2f}%`, PC2 = `{pca_var[1]*100:.2f}%` (Cumulative 2D variance = `{(pca_var[0]+pca_var[1])*100:.2f}%`).",
+        f"- **Cluster Separation Quality:** Dunn Index = `{dunn_idx:.4f}` | PCA 2D Cumulative Variance = `{(pca_var[0]+pca_var[1])*100:.2f}%` (PC1 `{pca_var[0]*100:.2f}%`, PC2 `{pca_var[1]*100:.2f}%`).",
         "",
         "### K-Selection Sweep (Elbow Inertia & Silhouette Score)",
         "",
@@ -132,7 +197,7 @@ def main():
         else:
             action = "Value-conscious regulars: offer bundled meal combos"
         lines.append(
-            f"| {int(row['cluster'])} | {int(row['customers'])} | {row['avg_orders']:.2f} | ₹{row['avg_spend']:,.0f} | ₹{row['avg_aov']:,.0f} | {row['cancel_rate']*100:.2f}% | {action} |"
+            f"| {int(row['cluster'])} | {int(row['customers'])} | {row['avg_orders']:.2f} | INR {row['avg_spend']:,.0f} | INR {row['avg_aov']:,.0f} | {row['cancel_rate']*100:.2f}% | {action} |"
         )
 
     iso_m = anom_res["isolation_forest"]
@@ -147,11 +212,12 @@ def main():
         "| :--- | ---: | ---: | ---: | ---: | ---: |",
         f"| **Isolation Forest** | {iso_m['flagged']} | {iso_m['precision']:.4f} | {iso_m['recall']:.4f} | {iso_m['f1']:.4f} | {iso_m['pr_auc']:.4f} |",
         f"| **Multivariate Z-Score Rule** | {z_m['flagged']} | {z_m['precision']:.4f} | {z_m['recall']:.4f} | {z_m['f1']:.4f} | {z_m['pr_auc']:.4f} |",
+        f"| **Tukey 1.5x IQR Rule** | {iqr_m['flagged']} | {iqr_m['precision']:.4f} | {iqr_m['recall']:.4f} | {iqr_m['f1']:.4f} | {iqr_m['pr_auc']:.4f} |",
         "",
         "## 3. Item-Based Collaborative Filtering Recommender",
         "",
         f"- **Interaction Matrix:** `{interactions[u_col].nunique()}` users x `{interactions[i_col].nunique()}` restaurants (`{len(interactions)}` interactions, cosine similarity with top-10 neighbors).",
-        f"- **Leave-One-Out Evaluation (`n = {rec_metrics['eval_users']}` active users):** `Precision@5 = {rec_metrics['precision_at_5']:.4f}`, `Recall@5 = {rec_metrics['recall_at_5']:.4f}`, `NDCG@5 = {rec_metrics['ndcg_at_5']:.4f}`.",
+        f"- **Leave-One-Out Evaluation (`n = {rec_metrics['eval_users']}` active users):** `Precision@5 = {rec_metrics['precision_at_5']:.4f}`, `Recall@5 = {rec_metrics['recall_at_5']:.4f}`, `NDCG@5 = {rec_metrics['ndcg_at_5']:.4f}`, `Holdout Score RMSE = {rec_metrics['rating_rmse']:.4f}`.",
         f"- **Saved Artifact:** `{rec_path}` (`{rec_size_mb:.3f} MB` < 25 MB limit).",
         "",
         f"### Sample Top-5 Recommendations for `{sample_uid}`",
@@ -167,7 +233,9 @@ def main():
     with open("reports/partC_customer_intel.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
-    print(f"Part C complete! Chosen k={chosen_k} | IsoForest F1={iso_m['f1']:.4f} | NDCG@5={rec_metrics['ndcg_at_5']:.4f}")
+    print(
+        f"Part C complete! Chosen k={chosen_k} (Dunn={dunn_idx:.4f}) | IsoForest F1={iso_m['f1']:.4f} | NDCG@5={rec_metrics['ndcg_at_5']:.4f} | RMSE={rec_metrics['rating_rmse']:.4f}"
+    )
 
 
 if __name__ == "__main__":

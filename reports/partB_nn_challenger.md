@@ -29,7 +29,7 @@
 | **Precision / Recall** | 0.259 / 0.561 | 0.228 / 0.484 |
 | **Brier Score (lower=better)** | 0.1751 | 0.1691 |
 | **Total Test Cost (INR)** | **₹25,260** | **₹28,100** |
-| **Batch Inference (2,392 rows)** | 35.09 ms | 5.67 ms |
+| **Batch Inference (2,392 rows)** | 14.42 ms | 3.20 ms |
 | **Artifact Size** | 0.003 MB | 0.077 MB |
 
 ## 4. Production Selection Decision

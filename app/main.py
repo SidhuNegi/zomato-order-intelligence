@@ -89,6 +89,37 @@ def _order_to_features(req: OrderRequest) -> pd.DataFrame:
         feat_df = feat_df[list(expected_cols)]
     return feat_df
 
+@app.get("/")
+def root():
+    return {
+        "service": "Zomato Order Intelligence API",
+        "version": "1.0.0",
+        "endpoints": [
+            "GET /",
+            "GET /info",
+            "GET /health",
+            "POST /predict/eta",
+            "POST /predict/cancel",
+            "POST /recommend/{customer_id}",
+            "POST /support/triage",
+            "POST /support/ask",
+        ],
+    }
+
+
+@app.get("/info")
+def info():
+    return {
+        "project": "zomato-order-intelligence",
+        "eta_model": "XGBRegressor (models/eta_model.joblib)",
+        "cancel_model": f"{cancel_art['model_name']} (models/cancel_model.joblib)",
+        "cancel_threshold": cancel_thresh,
+        "cost_matrix_inr": {"false_negative": 120, "false_positive": 15},
+        "recommender": "ItemCFRecommender (models/recommender.joblib)",
+        "rag_index": "Hybrid TF-IDF + BM25 RRF (models/rag_index.joblib)",
+    }
+
+
 @app.get("/health")
 def health():
     return {

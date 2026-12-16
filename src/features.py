@@ -26,7 +26,7 @@ def build_feature_frame(orders_df, restaurants_df, customers_df):
     # temporal features from order_ts
     ts = pd.to_datetime(df["order_ts"])
     df["order_hour"] = ts.dt.hour
-    df["day_of_week"] = ts.dt.dayofweek
+    df["day_of_week"] = ts.dt.day_of_week
     df["is_weekend"] = (df["day_of_week"] >= 5).astype(int)
     df["is_lunch_peak"] = df["order_hour"].between(12, 14).astype(int)
     df["is_dinner_peak"] = df["order_hour"].between(19, 22).astype(int)
