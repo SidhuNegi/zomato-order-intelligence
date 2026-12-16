@@ -29,4 +29,4 @@
 | `city`, `zone`, `cuisine`, `weather`, `payment_mode` | Quasi-Identifier / Operational Context | Used as model features; audited for slice parity (`max MAE gap 0.70 min`). |
 | `order_ts`, `items`, `order_value_inr`, `distance_km`, `prep_time_min`, `rider_load`, `promo_used` | Transactional Telemetry | Imputed on train split only; no direct PII. |
 | `delivery_time_min`, `cancelled`, `refund_issued`, `is_value_outlier` | Ground-Truth Targets & Flags | Excluded from inference payloads (`_order_to_features`). |
-| Free-text `ticket_text` / `question` (Phone, Email, Card) | Direct & Financial PII | Redacted via `guardrails/safety.py` to `[REDACTED_PHONE]`, `[REDACTED_EMAIL]`, `[REDACTED_CARD]` before logging. |
+| Free-text `ticket_text` / `question` (Phone, Email, Card) | Direct & Financial PII | Redacted via `guardrails/input_guard.py & guardrails/output_guard.py` to `[REDACTED_PHONE]`, `[REDACTED_EMAIL]`, `[REDACTED_CARD]` before logging. |

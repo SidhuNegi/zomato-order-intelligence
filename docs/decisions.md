@@ -27,6 +27,6 @@
 | Risk ID | Risk Description | Likelihood | Impact | Mitigation Strategy |
 | :--- | :--- | :---: | :---: | :--- |
 | **RSK-01** | Monsoon weather shift causing covariate drift in `rider_load` and ETA residuals | Medium | High | Weekly PSI & KS drift checks (`mlops/monitoring.py`) triggering retraining when `PSI >= 0.20`. |
-| **RSK-02** | Prompt injection attempts bypassing support policy rules for unauthorized refunds | Medium | High | Two-level input injection filter (`guardrails/safety.py`) blocking override patterns before retrieval. |
+| **RSK-02** | Prompt injection attempts bypassing support policy rules for unauthorized refunds | Medium | High | Two-level input injection filter (`guardrails/input_guard.py & guardrails/output_guard.py`) blocking override patterns before retrieval. |
 | **RSK-03** | Sensitive customer PII (phone/email/card) leaking into API telemetry logs | Low | High | Mandatory regex PII redaction middleware prior to writing `logs/predictions.jsonl`. |
 | **RSK-04** | Cold-start restaurants lacking historical interaction rows in Item-CF | Medium | Medium | Popularity-weighted city fallback ranking in `/recommend/{customer_id}`. |

@@ -50,7 +50,7 @@ def check_domain_scope(text: str) -> tuple[bool, str]:
         if re.search(pat, lowered):
             return False, "Out of domain scope: financial, medical, or general technical queries are not supported."
     tokens = set(re.findall(r"[a-z0-9_-]+", lowered))
-    if tokens & DOMAIN_KEYWORDS:
+    if (tokens & DOMAIN_KEYWORDS) or re.search(r"\bzpol-[a-z0-9-]+\b", lowered):
         return True, "in_scope"
     return False, "Out of domain scope: only Zomato order, delivery, refund, and policy queries are supported."
 
