@@ -13,7 +13,7 @@
 
 ## 2. Winning Model & Target Verification
 
-- **Selected Production Model:** `XGBoost Regressor` saved to `models/eta_model.joblib` (`0.16 MB` < 25 MB limit).
+- **Selected Production Model:** `XGBoost Regressor` saved to `models/eta_pipeline.joblib` (`0.16 MB` < 25 MB limit).
 - **Baseline vs. Best RMSE:** Reduced from `14.750` min to `5.009` min (**`66.04%` reduction**, exceeding the `>= 30%` requirement).
 
 ## 3. Slice Error Analysis by Weather Condition (Test Set)

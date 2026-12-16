@@ -69,8 +69,8 @@ def run_model_and_output_gates(
     restaurants: pd.DataFrame,
     customers: pd.DataFrame,
 ) -> list[dict]:
-    eta_model = joblib.load("models/eta_model.joblib")
-    cancel_art = joblib.load("models/cancel_model.joblib")
+    eta_model = joblib.load("models/eta_pipeline.joblib")
+    cancel_art = joblib.load("models/cancel_pipeline.joblib")
     cancel_pipe = cancel_art["pipeline"]
     cancel_thresh = float(cancel_art["threshold"])
 

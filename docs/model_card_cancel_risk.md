@@ -1,7 +1,7 @@
 # Model Card: Order Cancellation Risk Classifier
 
 ## 1. Model Overview & Intended Use
-- **Artifact:** `models/cancel_model.joblib` (`LogisticRegression(class_weight="balanced")`) paired with calibrated threshold `models/cancel_threshold.json` ($t^* = 0.64$).
+- **Artifact:** `models/cancel_pipeline.joblib` (`LogisticRegression(class_weight="balanced")`) paired with calibrated threshold `models/cancel_threshold.json` ($t^* = 0.64$).
 - **Cost-Sensitive Optimization:** Tuned on validation split using business cost matrix **FN (missed cancellation) = ?120** vs. **FP (unnecessary retention nudge) = ?15**, lowering holdout test cost from `?13,500` (at default `0.50`) to `?12,000`.
 - **Overall Holdout Metrics:** PR-AUC `0.3194` (vs. random baseline `0.0651`), ROC-AUC `0.8096`.
 

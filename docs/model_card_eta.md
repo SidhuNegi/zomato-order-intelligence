@@ -1,7 +1,7 @@
 # Model Card: Delivery Time (ETA) Estimator
 
 ## 1. Model Overview & Intended Use
-- **Artifact:** `models/eta_model.joblib` (`XGBoost Regressor` inside a scikit-learn preprocessing pipeline).
+- **Artifact:** `models/eta_pipeline.joblib` (`XGBoost Regressor` inside a scikit-learn preprocessing pipeline).
 - **Task:** Point estimation of total order delivery duration (`delivery_time_min`) at checkout and order dispatch.
 - **Training & Evaluation Splits:** Trained on `9,568` chronological orders (`data/train.csv`) and evaluated once on `2,392` holdout orders (`data/test.csv`).
 - **Overall Holdout Metrics:** RMSE `5.009 min` (`66.04%` reduction over mean baseline `14.750 min`), MAE `3.89 min`, $R^2 = 0.8847$.

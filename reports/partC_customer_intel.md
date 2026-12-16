@@ -39,7 +39,7 @@
 ## 3. Item-Based Collaborative Filtering Recommender
 
 - **Interaction Matrix:** `2996` users x `80` restaurants (`19694` interactions, cosine similarity with top-10 neighbors).
-- **Leave-One-Out Evaluation (`n = 2387` active users):** `Precision@5 = 0.0167`, `Recall@5 = 0.0834`, `NDCG@5 = 0.0501`, `Holdout Score RMSE = 1.1762`.
+- **Leave-One-Out Evaluation (`n = 2387` active users):** `Precision@5 = 0.0167`, `Recall@5 = 0.0834`, `NDCG@5 = 0.0501`, `Global-Mean Baseline RMSE = 1.2396` vs. `Item-Based CF RMSE = 1.1931`.
 - **Saved Artifact:** `models/recommender.joblib` (`0.104 MB` < 25 MB limit).
 
 ### Sample Top-5 Recommendations for `1`

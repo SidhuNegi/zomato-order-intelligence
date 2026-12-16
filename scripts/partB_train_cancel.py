@@ -230,7 +230,7 @@ def main():
         "fp_cost": FP_COST,
         "fn_cost": FN_COST,
     }
-    model_path = "models/cancel_model.joblib"
+    model_path = "models/cancel_pipeline.joblib"
     joblib.dump(artifact, model_path, compress=3)
     size_mb = os.path.getsize(model_path) / (1024 * 1024)
     assert size_mb < 25.0, f"Model file too large: {size_mb:.2f} MB"
@@ -299,7 +299,7 @@ def main():
         f"**Saved Artifact:** `{model_path}` (`{size_mb:.2f} MB` < 25 MB limit, winner: `{best_name}`).",
     ]
 
-    with open("reports/partB_cancel_report.md", "w", encoding="utf-8") as f:
+    with open("reports/partB_cancel_model.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
     print(f"\nSaved {model_path} ({size_mb:.2f} MB) | Optimal threshold: {opt_thresh:.3f} | Test cost: ₹{cost_default:,.0f} -> ₹{cost_opt:,.0f}")

@@ -20,8 +20,8 @@ def main():
     restaurants = pd.read_csv("data/restaurants.csv")
     customers = pd.read_csv("data/customers.csv")
 
-    eta_model = joblib.load("models/eta_model.joblib")
-    cancel_art = joblib.load("models/cancel_model.joblib")
+    eta_model = joblib.load("models/eta_pipeline.joblib")
+    cancel_art = joblib.load("models/cancel_pipeline.joblib")
     cancel_pipe = cancel_art["pipeline"]
     cancel_thresh = float(cancel_art["threshold"])
 
@@ -39,7 +39,7 @@ def main():
     rmse_gain = (dummy_rmse - eta_rmse) / dummy_rmse * 100.0
     cancel_prauc = float(average_precision_score(y_cancel, cancel_probs))
 
-    artifact_paths = ["models/eta_model.joblib", "models/cancel_model.joblib", "models/cancel_mlp.pt", "models/recommender.joblib"]
+    artifact_paths = ["models/eta_pipeline.joblib", "models/cancel_pipeline.joblib", "models/cancel_mlp.pt", "models/recommender.joblib"]
     max_size_mb = max(os.path.getsize(p) / (1024 * 1024) for p in artifact_paths)
 
     gates = [

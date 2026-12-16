@@ -108,7 +108,7 @@ def main():
     assert rmse_drop_pct >= 30.0, f"Expected >= 30% RMSE improvement over baseline, got {rmse_drop_pct:.2f}%"
 
     os.makedirs("models", exist_ok=True)
-    model_path = "models/eta_model.joblib"
+    model_path = "models/eta_pipeline.joblib"
     joblib.dump(best_pipe, model_path, compress=3)
     size_mb = os.path.getsize(model_path) / (1024 * 1024)
     assert size_mb < 25.0, f"Model file too large: {size_mb:.2f} MB"
@@ -176,7 +176,7 @@ def main():
         for rank, (fname, fval) in enumerate(top_feats, 1):
             lines.append(f"| {rank} | `{fname}` | {fval:.4f} |")
 
-    with open("reports/partB_eta_report.md", "w", encoding="utf-8") as f:
+    with open("reports/partB_eta_model.md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
     print(f"\nSaved {model_path} ({size_mb:.2f} MB) | RMSE improvement: {rmse_drop_pct:.2f}%")

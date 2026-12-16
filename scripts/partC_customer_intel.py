@@ -95,13 +95,13 @@ def evaluate_recommender(interactions_df, restaurants_df, k=5, seed=42):
     train_inter = interactions_df.loc[sorted(train_indices)].reset_index(drop=True)
     rec = ItemCFRecommender(top_neighbors=10).fit(train_inter, restaurants_df)
 
-    prec_list, rec_list, ndcg_list, sq_err_list = [], [], [], []
+    global_mean = float(train_inter[r_col].mean()) if r_col is not None else 1.0
+    prec_list, rec_list, ndcg_list, cf_sq_err, base_sq_err = [], [], [], [], []
     for uid, target_rid, actual_val in holdout_rows:
-        all_recs = rec.recommend(uid, k=max(k, 50), exclude_seen=True)
-        top_recs = [r["restaurant_id"] for r in all_recs[:k]]
-        score_map = {r["restaurant_id"]: float(r["score"]) for r in all_recs}
-        pred_score = score_map.get(target_rid, float(np.mean(list(score_map.values()))) if score_map else 0.0)
-        sq_err_list.append((pred_score - actual_val) ** 2)
+        top_recs = [r["restaurant_id"] for r in rec.recommend(uid, k=k, exclude_seen=True)]
+        pred_cf = rec.predict_rating(uid, target_rid)
+        cf_sq_err.append((pred_cf - actual_val) ** 2)
+        base_sq_err.append((global_mean - actual_val) ** 2)
 
         hit = 1.0 if target_rid in top_recs else 0.0
         prec_list.append(hit / k)
@@ -117,7 +117,8 @@ def evaluate_recommender(interactions_df, restaurants_df, k=5, seed=42):
         "precision_at_5": float(np.mean(prec_list)),
         "recall_at_5": float(np.mean(rec_list)),
         "ndcg_at_5": float(np.mean(ndcg_list)),
-        "rating_rmse": float(np.sqrt(np.mean(sq_err_list))),
+        "baseline_rmse": float(np.sqrt(np.mean(base_sq_err))),
+        "rating_rmse": float(np.sqrt(np.mean(cf_sq_err))),
     }
 
 
@@ -217,7 +218,7 @@ def main():
         "## 3. Item-Based Collaborative Filtering Recommender",
         "",
         f"- **Interaction Matrix:** `{interactions[u_col].nunique()}` users x `{interactions[i_col].nunique()}` restaurants (`{len(interactions)}` interactions, cosine similarity with top-10 neighbors).",
-        f"- **Leave-One-Out Evaluation (`n = {rec_metrics['eval_users']}` active users):** `Precision@5 = {rec_metrics['precision_at_5']:.4f}`, `Recall@5 = {rec_metrics['recall_at_5']:.4f}`, `NDCG@5 = {rec_metrics['ndcg_at_5']:.4f}`, `Holdout Score RMSE = {rec_metrics['rating_rmse']:.4f}`.",
+        f"- **Leave-One-Out Evaluation (`n = {rec_metrics['eval_users']}` active users):** `Precision@5 = {rec_metrics['precision_at_5']:.4f}`, `Recall@5 = {rec_metrics['recall_at_5']:.4f}`, `NDCG@5 = {rec_metrics['ndcg_at_5']:.4f}`, `Global-Mean Baseline RMSE = {rec_metrics['baseline_rmse']:.4f}` vs. `Item-Based CF RMSE = {rec_metrics['rating_rmse']:.4f}`.",
         f"- **Saved Artifact:** `{rec_path}` (`{rec_size_mb:.3f} MB` < 25 MB limit).",
         "",
         f"### Sample Top-5 Recommendations for `{sample_uid}`",
@@ -234,7 +235,7 @@ def main():
         f.write("\n".join(lines) + "\n")
 
     print(
-        f"Part C complete! Chosen k={chosen_k} (Dunn={dunn_idx:.4f}) | IsoForest F1={iso_m['f1']:.4f} | NDCG@5={rec_metrics['ndcg_at_5']:.4f} | RMSE={rec_metrics['rating_rmse']:.4f}"
+        f"Part C complete! Chosen k={chosen_k} (Dunn={dunn_idx:.4f}) | IsoForest F1={iso_m['f1']:.4f} | NDCG@5={rec_metrics['ndcg_at_5']:.4f} | BaselineRMSE={rec_metrics['baseline_rmse']:.4f} vs CF_RMSE={rec_metrics['rating_rmse']:.4f}"
     )
 
 

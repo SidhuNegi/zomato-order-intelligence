@@ -34,5 +34,5 @@
 
 ## 4. Production Selection Decision
 
-- **Retained Primary Model:** Classical tabular classifier (`models/cancel_model.joblib`) is kept as the primary serving model, while `models/cancel_mlp.pt` is retained as a shadow challenger.
+- **Retained Primary Model:** Classical tabular classifier (`models/cancel_pipeline.joblib`) is kept as the primary serving model, while `models/cancel_mlp.pt` is retained as a shadow challenger.
 - **Rationale:** On ~9.5k tabular rows with engineered interaction terms (`dist_x_load`, `value_per_item`) and one-hot categoricals, linear/tree models achieve strong PR-AUC with deterministic sub-millisecond single-row latency, native explainability, and zero PyTorch runtime overhead in the serving container.

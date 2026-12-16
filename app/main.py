@@ -7,7 +7,8 @@ import pandas as pd
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from guardrails.safety import redact_pii
+from guardrails.input_guard import redact_pii, validate_input
+from guardrails.output_guard import sanitize_output
 from src.features import build_feature_frame
 from src.support_assistant import HybridPolicyRAG, TicketTriageClassifier
 
@@ -18,8 +19,8 @@ restaurants_df = pd.read_csv("data/restaurants.csv")
 customers_df = pd.read_csv("data/customers.csv")
 tickets_df = pd.read_csv("data/tickets.csv")
 
-eta_model = joblib.load("models/eta_model.joblib")
-cancel_art = joblib.load("models/cancel_model.joblib")
+eta_model = joblib.load("models/eta_pipeline.joblib")
+cancel_art = joblib.load("models/cancel_pipeline.joblib")
 cancel_model = cancel_art["pipeline"]
 cancel_thresh = float(cancel_art["threshold"])
 recommender = joblib.load("models/recommender.joblib")
@@ -111,8 +112,8 @@ def root():
 def info():
     return {
         "project": "zomato-order-intelligence",
-        "eta_model": "XGBRegressor (models/eta_model.joblib)",
-        "cancel_model": f"{cancel_art['model_name']} (models/cancel_model.joblib)",
+        "eta_model": "XGBRegressor (models/eta_pipeline.joblib)",
+        "cancel_model": f"{cancel_art['model_name']} (models/cancel_pipeline.joblib)",
         "cancel_threshold": cancel_thresh,
         "cost_matrix_inr": {"false_negative": 120, "false_positive": 15},
         "recommender": "ItemCFRecommender (models/recommender.joblib)",
@@ -125,7 +126,7 @@ def health():
     return {
         "status": "ok",
         "models_loaded": {
-            "eta": "models/eta_model.joblib",
+            "eta": "models/eta_pipeline.joblib",
             "cancel": cancel_art["model_name"],
             "cancel_threshold": cancel_thresh,
             "recommender": "ItemCFRecommender",
@@ -139,7 +140,7 @@ def predict_eta(req: OrderRequest):
     t0 = time.perf_counter()
     X = _order_to_features(req)
     pred_min = float(eta_model.predict(X)[0])
-    res = {"order_id": req.order_id, "predicted_eta_min": round(pred_min, 2)}
+    res = {"order_id": req.order_id, "predicted_eta_min": pred_min}
     _log_event("/predict/eta", req.model_dump(), res, (time.perf_counter() - t0) * 1000.0)
     return res
 
@@ -152,7 +153,7 @@ def predict_cancel(req: OrderRequest):
     high_risk = bool(prob >= cancel_thresh)
     res = {
         "order_id": req.order_id,
-        "cancel_probability": round(prob, 4),
+        "cancel_probability": prob,
         "threshold": cancel_thresh,
         "high_risk": high_risk,
         "recommended_action": "Send proactive ETA buffer & retention voucher" if high_risk else "Standard dispatch",

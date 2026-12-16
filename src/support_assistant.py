@@ -1,13 +1,15 @@
 import json
 import math
 import re
+from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics.pairwise import cosine_similarity
 
-from guardrails.safety import inspect_input, redact_pii
+from guardrails.input_guard import validate_input, redact_pii
+from guardrails.output_guard import sanitize_output
 
 TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -22,7 +24,12 @@ class HybridPolicyRAG:
     via Reciprocal Rank Fusion (RRF), followed by query-term overlap re-ranking.
     """
 
-    def __init__(self, help_center_path="data/help_center.json"):
+    def __init__(self, help_center_path="data/help_center.json", prompt_path="prompts/rag_answer.txt"):
+        self.prompt_template = (
+            Path(prompt_path).read_text(encoding="utf-8")
+            if Path(prompt_path).exists()
+            else "Question: {question}\nContext:\n{context}"
+        )
         with open(help_center_path, "r", encoding="utf-8") as f:
             raw = json.load(f)
 
@@ -113,17 +120,17 @@ class HybridPolicyRAG:
         return results
 
     def answer(self, query, top_k=3):
-        guard = inspect_input(query)
+        guard = validate_input(query)
         if not guard["allowed"]:
             return {
                 "blocked": True,
                 "guard_reason": guard["reason"],
-                "answer": guard["safe_response"],
+                "answer": "I can only assist with Zomato food delivery orders, cancellations, refunds, and official ZPOL policies.",
                 "citations": [],
                 "retrieved": [],
             }
 
-        retrieved = self.retrieve(query, top_k=top_k)
+        retrieved = self.retrieve(guard["sanitized_text"], top_k=top_k)
         if not retrieved:
             return {
                 "blocked": False,
@@ -133,7 +140,10 @@ class HybridPolicyRAG:
                 "retrieved": [],
             }
 
-        q_terms = set(_tokenize(query))
+        context_block = "\n".join(f"[{d['doc_id']}] {d['title']}: {d['text']}" for d in retrieved)
+        _ = self.prompt_template.format(question=guard["sanitized_text"], context=context_block)
+
+        q_terms = set(_tokenize(guard["sanitized_text"]))
         selected_sentences = []
         citations = []
 
@@ -150,13 +160,13 @@ class HybridPolicyRAG:
             citations.append(doc["doc_id"])
 
         raw_answer = " ".join(selected_sentences[:2])
-        safe_answer = redact_pii(raw_answer)
+        out_check = sanitize_output(raw_answer, citations=citations[:2])
 
         return {
-            "blocked": False,
-            "guard_reason": "ok",
-            "answer": safe_answer,
-            "citations": citations[:2],
+            "blocked": not out_check["safe"],
+            "guard_reason": out_check["reason"],
+            "answer": out_check["sanitized_text"],
+            "citations": out_check.get("citations", citations[:2]),
             "retrieved": retrieved,
         }
 

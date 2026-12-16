@@ -109,6 +109,7 @@ class ItemCFRecommender:
         self.user_item = None
         self.item_sim = None
         self.global_popular = None
+        self.global_mean = 3.5
         self.rest_meta = None
         self.user_col = "customer_id"
         self.item_col = "restaurant_id"
@@ -128,6 +129,7 @@ class ItemCFRecommender:
         ).fillna(0.0)
 
         self.user_item = mat
+        self.global_mean = float(df[r_col].mean())
         sim = cosine_similarity(mat.T)
         np.fill_diagonal(sim, 0.0)
         self.item_sim = pd.DataFrame(sim, index=mat.columns, columns=mat.columns)
@@ -137,6 +139,21 @@ class ItemCFRecommender:
         self.global_popular = pop.sort_values("score", ascending=False).index.tolist()
         self.rest_meta = restaurants_df.set_index("restaurant_id").to_dict(orient="index")
         return self
+
+    def predict_rating(self, customer_id, restaurant_id):
+        if self.user_item is None or customer_id not in self.user_item.index or restaurant_id not in self.user_item.columns:
+            return float(self.global_mean)
+        user_vec = self.user_item.loc[customer_id]
+        rated_items = user_vec[user_vec > 0]
+        if len(rated_items) == 0:
+            return float(self.global_mean)
+        sims = self.item_sim.loc[restaurant_id, rated_items.index]
+        top_sims = sims.nlargest(self.top_neighbors)
+        top_sims = top_sims[top_sims > 0]
+        if len(top_sims) == 0:
+            return float(rated_items.mean())
+        rel_ratings = rated_items.loc[top_sims.index]
+        return float(np.dot(top_sims.values, rel_ratings.values) / top_sims.sum())
 
     def recommend(self, customer_id, k=5, exclude_seen=True):
         if self.user_item is None or customer_id not in self.user_item.index:

@@ -69,35 +69,48 @@ def test_invalid_payload_returns_422():
 
 
 def test_offline_vs_api_equivalence():
-    test_df = pd.read_csv("data/test.csv")
-    row = test_df.iloc[0].to_dict()
-    payload = {
-        "order_id": str(row["order_id"]),
-        "customer_id": int(row["customer_id"]),
-        "restaurant_id": int(row["restaurant_id"]),
-        "city": str(row["city"]),
-        "order_ts": str(row["order_ts"]),
-        "items": int(row["items"]),
-        "order_value_inr": float(row["order_value_inr"]),
-        "distance_km": float(row["distance_km"]),
-        "prep_time_min": float(row["prep_time_min"]),
-        "rider_load": float(row["rider_load"]),
-        "weather": str(row["weather"]),
-        "payment_mode": str(row["payment_mode"]),
-        "promo_used": int(row["promo_used"]),
-    }
+    test_df = pd.read_csv("data/test.csv").head(5)
+    eta_art = joblib.load("models/eta_pipeline.joblib")
+    can_art = joblib.load("models/cancel_pipeline.joblib")["pipeline"]
 
-    # Offline direct artifact inference
-    X_off = _order_to_features(OrderRequest(**payload))
-    eta_off = round(float(joblib.load("models/eta_model.joblib").predict(X_off)[0]), 2)
-    can_off = round(float(joblib.load("models/cancel_model.joblib")["pipeline"].predict_proba(X_off)[0, 1]), 4)
+    for _, r in test_df.iterrows():
+        row = r.to_dict()
+        payload = {
+            "order_id": str(row["order_id"]),
+            "customer_id": int(row["customer_id"]),
+            "restaurant_id": int(row["restaurant_id"]),
+            "city": str(row["city"]),
+            "order_ts": str(row["order_ts"]),
+            "items": int(row["items"]),
+            "order_value_inr": float(row["order_value_inr"]),
+            "distance_km": float(row["distance_km"]),
+            "prep_time_min": float(row["prep_time_min"]),
+            "rider_load": float(row["rider_load"]),
+            "weather": str(row["weather"]),
+            "payment_mode": str(row["payment_mode"]),
+            "promo_used": int(row["promo_used"]),
+        }
 
-    # Live FastAPI inference
-    eta_api = client.post("/predict/eta", json=payload).json()["predicted_eta_min"]
-    can_api = client.post("/predict/cancel", json=payload).json()["cancel_probability"]
+        X_off = _order_to_features(OrderRequest(**payload))
+        eta_off = float(eta_art.predict(X_off)[0])
+        can_off = float(can_art.predict_proba(X_off)[0, 1])
 
-    assert abs(eta_off - eta_api) < 1e-4
-    assert abs(can_off - can_api) < 1e-4
+        eta_api = float(client.post("/predict/eta", json=payload).json()["predicted_eta_min"])
+        can_api = float(client.post("/predict/cancel", json=payload).json()["cancel_probability"])
+
+        assert abs(eta_off - eta_api) < 1e-9
+        assert abs(can_off - can_api) < 1e-9
+
+
+def test_output_guard_link_allowlist():
+    from guardrails.output_guard import sanitize_output
+    res = sanitize_output(
+        "Check https://help.zomato.com/policy or visit https://evil-phishing.example.com/claim",
+        citations=["ZPOL-RF-01"],
+    )
+    assert "https://help.zomato.com/policy" in res["sanitized_text"]
+    assert "evil-phishing.example.com" not in res["sanitized_text"]
+    assert "[REMOVED_EXTERNAL_LINK]" in res["sanitized_text"]
 
 
 def test_recommend_and_support():

@@ -75,4 +75,4 @@
 | 9 | `prep_time_min` | 0.0083 | Predictive driver |
 | 10 | `is_weekend` | 0.0059 | Predictive driver |
 
-**Saved Artifact:** `models/cancel_model.joblib` (`0.00 MB` < 25 MB limit, winner: `Logistic Regression (balanced)`).
+**Saved Artifact:** `models/cancel_pipeline.joblib` (`0.00 MB` < 25 MB limit, winner: `Logistic Regression (balanced)`).

@@ -179,7 +179,7 @@ def main():
     assert pt_size_mb < 25.0, f"PyTorch model too large: {pt_size_mb:.2f} MB"
 
     # Load Stage 2 winner for head-to-head comparison
-    stage2_art = joblib.load("models/cancel_model.joblib")
+    stage2_art = joblib.load("models/cancel_pipeline.joblib")
     s2_pipe = stage2_art["pipeline"]
     s2_name = stage2_art["model_name"]
     s2_thresh = float(stage2_art["threshold"])
@@ -188,7 +188,7 @@ def main():
     s2_test_probs = s2_pipe.predict_proba(X_test_df)[:, 1]
     s2_infer_ms = (time.perf_counter() - t0) * 1000.0
     s2_metrics = eval_probs(y_test, s2_test_probs, s2_thresh)
-    s2_size_mb = os.path.getsize("models/cancel_model.joblib") / (1024 * 1024)
+    s2_size_mb = os.path.getsize("models/cancel_pipeline.joblib") / (1024 * 1024)
 
     # Write Markdown report
     os.makedirs("reports", exist_ok=True)
@@ -235,7 +235,7 @@ def main():
         "",
         "## 4. Production Selection Decision",
         "",
-        "- **Retained Primary Model:** Classical tabular classifier (`models/cancel_model.joblib`) is kept as the primary serving model, while `models/cancel_mlp.pt` is retained as a shadow challenger.",
+        "- **Retained Primary Model:** Classical tabular classifier (`models/cancel_pipeline.joblib`) is kept as the primary serving model, while `models/cancel_mlp.pt` is retained as a shadow challenger.",
         "- **Rationale:** On ~9.5k tabular rows with engineered interaction terms (`dist_x_load`, `value_per_item`) and one-hot categoricals, linear/tree models achieve strong PR-AUC with deterministic sub-millisecond single-row latency, native explainability, and zero PyTorch runtime overhead in the serving container.",
     ]
 
