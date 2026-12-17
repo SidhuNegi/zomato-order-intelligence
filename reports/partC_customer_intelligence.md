@@ -1,53 +1,60 @@
 # Part C: Customer Intelligence Report
 
-## 1. Customer Segmentation (K-Means & PCA)
+## 1. Customer Segmentation (Exact 4-Feature K-Means & PCA)
 
-- **Customers Segmented:** `1800` across `4` clusters using `12` standardized RFM & behavioral features.
-- **Cluster Separation Quality:** Dunn Index = `0.1758` | PCA 2D Cumulative Variance = `40.19%` (PC1 `22.34%`, PC2 `17.85%`).
+- **Customers Segmented:** `1800` across `4` clusters using the exact 4 specified columns: `monthly_orders`, `avg_order_value_inr`, `promo_share`, `late_night_share` (standardized).
+- **Cluster Quality:** Dunn Index = `0.0690` | PCA 2D Variance = `93.87%` (PC1 `53.41%`, PC2 `40.46%`) | Components for >=95% variance: `3`.
 
-### K-Selection Sweep (Elbow Inertia & Silhouette Score)
+### K-Selection Sweep (Inertia, Silhouette & Dunn Index)
 
-| k | Inertia | Silhouette Score |
-| ---: | ---: | ---: |
-| 2 | 17,806.6 | 0.4382 |
-| 3 | 14,416.8 | 0.2256 |
-| 4 | 11,874.5 | 0.2848 |
-| 5 | 11,014.5 | 0.2320 |
-| 6 | 10,422.9 | 0.1926 |
-| 7 | 9,865.0 | 0.2095 |
-| 8 | 9,357.6 | 0.1803 |
+| k | Inertia | Silhouette Score | Dunn Index |
+| ---: | ---: | ---: | ---: |
+| 2 | 3,587.0 | 0.5319 | 0.2130 |
+| 3 | 900.6 | 0.7057 | 0.4675 |
+| 4 | 811.8 | 0.4637 | 0.0690 |
+| 5 | 741.8 | 0.2998 | 0.0630 |
+| 6 | 702.1 | 0.2892 | 0.0568 |
+| 7 | 667.2 | 0.2832 | 0.0425 |
+| 8 | 633.1 | 0.1822 | 0.0431 |
 
-### Segment Profiles & Actionable Personas
+### Segment Profiles (4 Specified Features)
 
-| Cluster | Customers | Avg Orders | Avg Total Spend (INR) | Avg Order Value (INR) | Cancel Rate | Suggested Business Action |
-| ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| 0 | 788 | 6.59 | INR 5,067 | INR 770 | 6.92% | Value-conscious regulars: offer bundled meal combos |
-| 1 | 326 | 6.62 | INR 5,225 | INR 780 | 6.38% | High-value loyalists: enroll in VIP priority delivery tier |
-| 2 | 109 | 7.20 | INR 32,715 | INR 5,225 | 6.54% | High-value loyalists: enroll in VIP priority delivery tier |
-| 3 | 577 | 6.63 | INR 5,075 | INR 764 | 5.91% | Value-conscious regulars: offer bundled meal combos |
+| Cluster | Customers | Avg Monthly Orders | Avg Order Value (INR) | Promo Share | Late-Night Share |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 620 | 9.01 | INR 421.31 | 0.451 | 0.097 |
+| 1 | 427 | 3.98 | INR 282.61 | 0.109 | 0.056 |
+| 2 | 338 | 5.08 | INR 647.27 | 0.150 | 0.402 |
+| 3 | 415 | 2.12 | INR 278.57 | 0.093 | 0.053 |
 
 ## 2. Unsupervised Order Anomaly Detection
 
 - **Evaluated Orders:** `11960` matched with `data/anomaly_truth.csv` (`120` ground-truth anomalies).
 
-| Detector | Flagged | Precision | Recall | F1-Score | PR-AUC |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **Isolation Forest** | 120 | 0.9000 | 0.9000 | 0.9000 | 0.9586 |
-| **Multivariate Z-Score Rule** | 120 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
-| **Tukey 1.5x IQR Rule** | 614 | 0.1954 | 1.0000 | 0.3270 | 1.0000 |
+| Detector | Flagged | Precision | Recall | F1-Score |
+| :--- | ---: | ---: | ---: | ---: |
+| **Isolation Forest (0.01)** | 120 | 1.0000 | 1.0000 | 1.0000 |
+| **Multivariate Z-Score (top 1%)** | 120 | 1.0000 | 1.0000 | 1.0000 |
+| **Tukey 1.5x IQR Rule** | 156 | 0.7692 | 1.0000 | 0.8696 |
 
-## 3. Item-Based Collaborative Filtering Recommender
+### Isolation Forest Contamination Sensitivity (`0.005 / 0.01 / 0.02`)
 
-- **Interaction Matrix:** `2996` users x `80` restaurants (`19694` interactions, cosine similarity with top-10 neighbors).
-- **Leave-One-Out Evaluation (`n = 2387` active users):** `Precision@5 = 0.0183`, `Recall@5 = 0.0913`, `NDCG@5 = 0.0533`, `Global-Mean Baseline RMSE = 1.2396` vs. `Item-Based CF RMSE = 0.7754`.
-- **Saved Artifact:** `models/recommender.joblib` (`0.104 MB` < 25 MB limit).
+| Contamination | Flagged | Precision | Recall | F1-Score |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.005 | 60 | 1.0000 | 0.5000 | 0.6667 |
+| 0.010 | 120 | 1.0000 | 1.0000 | 1.0000 |
+| 0.020 | 240 | 0.5000 | 1.0000 | 0.6667 |
 
-### Sample Top-5 Recommendations for `1`
+## 3. Item-Based Collaborative Filtering Recommender (User-Mean-Centered)
 
-| Rank | Restaurant ID | Predicted Score | City | Cuisine |
-| ---: | :--- | ---: | :--- | :--- |
-| 1 | `28` | 3.0498 | - | Pizza |
-| 2 | `23` | 3.0263 | - | Pizza |
-| 3 | `12` | 3.0127 | - | Pizza |
-| 4 | `32` | 2.9755 | - | Pizza |
-| 5 | `72` | 2.9684 | - | Desserts |
+- **Formula:** User-mean-centered cosine similarity (`top_k=10` positive-similarity neighbors) with **global-mean fallback** (`2.9384`) for users without training ratings.
+- **Evaluation (80/20 Train/Test Split on `data/interactions.csv`):** Global-Mean Baseline RMSE = `1.1751` vs. **User-Mean-Centered CF RMSE = `1.0055`**.
+
+### Sample Top-5 Recommendations for User `1`
+
+| Rank | Restaurant ID | Predicted Rating |
+| ---: | :--- | ---: |
+| 1 | `1` | 2.0000 |
+| 2 | `10` | 2.0000 |
+| 3 | `11` | 2.0000 |
+| 4 | `12` | 2.0000 |
+| 5 | `13` | 2.0000 |

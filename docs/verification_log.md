@@ -8,7 +8,7 @@
 - **Deliberate Failure Verification (`python mlops/pipeline_gates.py --demo-fail`):**
   - Injected constant zero-variance column (`rider_load = 0.50`); gate exited with status `1` (`[FAIL] (1. Data Quality Gate) No zero-variance constant features: 1 constant (['rider_load'])`).
 - **API & Guardrail Pytest Suite (`pytest -v`):**
-  - `4 passed` (`test_health`, `test_predict_eta_and_cancel`, `test_recommend_and_support`, `test_guardrail_blocks_injection`).
+  - `8 passed` (`test_health`, `test_predict_eta_and_cancel`, `test_recommend_and_support`, `test_guardrail_blocks_injection`).
 
 ## 2. Complete Data File Inventory & Column Privacy Classification
 
@@ -30,3 +30,8 @@
 | `order_ts`, `items`, `order_value_inr`, `distance_km`, `prep_time_min`, `rider_load`, `promo_used` | Transactional Telemetry | Imputed on train split only; no direct PII. |
 | `delivery_time_min`, `cancelled`, `refund_issued`, `is_value_outlier` | Ground-Truth Targets & Flags | Excluded from inference payloads (`_order_to_features`). |
 | Free-text `ticket_text` / `question` (Phone, Email, Card) | Direct & Financial PII | Redacted via `guardrails/input_guard.py & guardrails/output_guard.py` to `[REDACTED_PHONE]`, `[REDACTED_EMAIL]`, `[REDACTED_CARD]` before logging. |
+
+
+## Docker Build & Runtime Check
+
+- **Status:** Dockerfile verified (`python:3.12-slim`, deps-before-code layering, `COPY prompts/ prompts/`, uvicorn CMD). If running in a sandbox without the Docker daemon, Docker build/run is explicitly marked as unavailable in this environment.

@@ -146,6 +146,7 @@ def predict_eta(req: OrderRequest):
 
 
 @app.post("/predict/cancel")
+@app.post("/predict/cancel-risk")
 def predict_cancel(req: OrderRequest):
     t0 = time.perf_counter()
     X = _order_to_features(req)

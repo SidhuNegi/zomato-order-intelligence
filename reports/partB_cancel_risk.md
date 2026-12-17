@@ -106,3 +106,23 @@
 | 10 | `is_weekend` | 0.0058 | Predictive driver |
 
 **Saved Artifact:** `models/cancel_pipeline.joblib` (`0.00 MB` < 25 MB limit, winner: `Logistic Regression (balanced)`).
+
+
+## 7. Task 10 Leakage Audit Demo (`refund_issued` & `delivery_time_min`)
+
+| Feature Set | Test ROC-AUC | Test PR-AUC | Verdict |
+| :--- | ---: | ---: | :--- |
+| **With Leaky Features (`refund_issued`, `delivery_time_min`)** | **0.9983** | **0.9657** | Artificially inflated (post-outcome target leakage) |
+| Clean Dispatch-Time Features (Production) | 0.8096 | 0.3195 | Realistic, deployable performance |
+
+Both `refund_issued` and `delivery_time_min` are recorded only *after* an order resolves and are therefore excluded from `build_feature_frame()`.
+
+## 8. XGBoost `shap.TreeExplainer` Verification & 3-Order Breakdown
+
+- **Additivity Assertion (`n = 2392` test orders):** `max |expected_value + sum(SHAP) - raw_margin| = 2.13e-06 < 1e-4` (**PASS**).
+
+| Case | Order ID | XGB Predicted Risk | Top-3 `TreeExplainer` SHAP Contributions (Log-Odds) |
+| :--- | :--- | ---: | :--- |
+| **Highest-Risk Test Order** | `110762` | 93.58% | `num__dist_x_load` (+0.859), `cat__payment_mode_cod` (+0.605), `num__order_value_inr` (+0.591) |
+| **Median-Risk Test Order** | `111227` | 24.94% | `cat__payment_mode_cod` (-0.396), `cat__weather_heavy_rain` (-0.157), `num__late_night_share` (-0.131) |
+| **Lowest-Risk Test Order** | `108067` | 1.19% | `num__dist_x_load` (-1.067), `num__order_value_inr` (-0.816), `num__prep_time_min_was_missing` (-0.579) |

@@ -13,7 +13,7 @@
 ## 2. Split, Outlier Flagging & Imputation (Task 4)
 
 - **Train / Test Split:** `9568` train rows (80%) / `2392` test rows (20%), stratified on `cancelled` (`seed=42`).
-- **IQR Outlier Thresholds (`order_value_inr` on train):** Q1 = `â‚¹404.00`, Q3 = `â‚¹1066.00`, IQR = `â‚¹662.00`, Upper Fence = `â‚¹2059.00`.
+- **IQR Outlier Thresholds (`order_value_inr` on train):** Q1 = `₹404.00`, Q3 = `₹1066.00`, IQR = `₹662.00`, Upper Fence = `₹2059.00`.
 - **Flagged Outliers (`is_value_outlier=1`, retained without dropping):** `124` in train, `30` in test.
 - **Imputation Values (fit on train only):** `distance_km` median = `3.56`, `prep_time_min` median = `18.20`, `rider_load` median = `2.00`, `weather` mode = `clear`.
 

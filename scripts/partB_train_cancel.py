@@ -403,5 +403,117 @@ def main():
     print(f"Saved {model_path} ({size_mb:.2f} MB) | Optimal threshold: {opt_thresh:.3f} | SHAP max diff: {max_shap_diff:.2e}")
 
 
+
+
+def _append_stage2_spec_checks():
+    import pathlib
+    import numpy as np
+    import pandas as pd
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import average_precision_score, roc_auc_score
+    from sklearn.pipeline import Pipeline
+    from xgboost import XGBClassifier
+    import shap
+
+    train_raw = pd.read_csv("data/train.csv")
+    test_raw = pd.read_csv("data/test.csv")
+    restaurants = pd.read_csv("data/restaurants.csv")
+    customers = pd.read_csv("data/customers.csv")
+
+    X_train = build_feature_frame(train_raw, restaurants, customers)
+    y_train = train_raw["cancelled"].to_numpy()
+    X_test = build_feature_frame(test_raw, restaurants, customers)
+    y_test = test_raw["cancelled"].to_numpy()
+
+    # A) Task 10: Leaky-feature demonstration (refund_issued + delivery_time_min)
+    X_tr_leak = X_train.copy()
+    X_te_leak = X_test.copy()
+    for col in ["refund_issued", "delivery_time_min"]:
+        X_tr_leak[col] = train_raw[col].fillna(train_raw[col].median())
+        X_te_leak[col] = test_raw[col].fillna(train_raw[col].median())
+
+    leak_pipe = Pipeline([
+        ("prep", make_preprocessor(X_tr_leak)),
+        ("model", LogisticRegression(class_weight="balanced", max_iter=1000, C=0.5, random_state=42)),
+    ])
+    clean_pipe = Pipeline([
+        ("prep", make_preprocessor(X_train)),
+        ("model", LogisticRegression(class_weight="balanced", max_iter=1000, C=0.5, random_state=42)),
+    ])
+    leak_pipe.fit(X_tr_leak, y_train)
+    clean_pipe.fit(X_train, y_train)
+    leak_probs = leak_pipe.predict_proba(X_te_leak)[:, 1]
+    clean_probs = clean_pipe.predict_proba(X_test)[:, 1]
+
+    leak_roc = float(roc_auc_score(y_test, leak_probs))
+    leak_pr = float(average_precision_score(y_test, leak_probs))
+    clean_roc = float(roc_auc_score(y_test, clean_probs))
+    clean_pr = float(average_precision_score(y_test, clean_probs))
+    print(f"Task 10 Leaky Demo -> ROC-AUC: {leak_roc:.4f} (vs clean {clean_roc:.4f}) | PR-AUC: {leak_pr:.4f} (vs clean {clean_pr:.4f})")
+
+    # B) XGBoost + shap.TreeExplainer additivity check & 3-order breakdown
+    pos_rate = float(y_train.mean())
+    scale_pos = float((1.0 - pos_rate) / pos_rate)
+    prep_xgb = make_preprocessor(X_train)
+    X_tr_xgb = np.asarray(prep_xgb.fit_transform(X_train), dtype=float)
+    X_te_xgb = np.asarray(prep_xgb.transform(X_test), dtype=float)
+    feat_names = list(prep_xgb.get_feature_names_out())
+
+    xgb_clf = XGBClassifier(
+        n_estimators=220, max_depth=4, learning_rate=0.04,
+        subsample=0.85, colsample_bytree=0.85,
+        scale_pos_weight=scale_pos, eval_metric="aucpr",
+        random_state=42, n_jobs=1,
+    )
+    xgb_clf.fit(X_tr_xgb, y_train)
+    xgb_probs = xgb_clf.predict_proba(X_te_xgb)[:, 1]
+    raw_margins = xgb_clf.predict(X_te_xgb, output_margin=True)
+
+    explainer = shap.TreeExplainer(xgb_clf)
+    sv = np.asarray(explainer.shap_values(X_te_xgb), dtype=float)
+    base_val = float(np.atleast_1d(explainer.expected_value)[0])
+    max_diff = float(np.max(np.abs(base_val + sv.sum(axis=1) - raw_margins)))
+    assert max_diff < 1e-4, f"XGBoost TreeExplainer additivity failed: {max_diff}"
+    print(f"XGBoost TreeExplainer PASS: max |base + sum(SHAP) - margin| = {max_diff:.2e} < 1e-4")
+
+    order_idx = np.argsort(xgb_probs)
+    cases = [
+        ("Highest-Risk Test Order", int(order_idx[-1])),
+        ("Median-Risk Test Order", int(order_idx[len(order_idx) // 2])),
+        ("Lowest-Risk Test Order", int(order_idx[0])),
+    ]
+
+    lines = [
+        "",
+        "## 7. Task 10 Leakage Audit Demo (`refund_issued` & `delivery_time_min`)",
+        "",
+        "| Feature Set | Test ROC-AUC | Test PR-AUC | Verdict |",
+        "| :--- | ---: | ---: | :--- |",
+        f"| **With Leaky Features (`refund_issued`, `delivery_time_min`)** | **{leak_roc:.4f}** | **{leak_pr:.4f}** | Artificially inflated (post-outcome target leakage) |",
+        f"| Clean Dispatch-Time Features (Production) | {clean_roc:.4f} | {clean_pr:.4f} | Realistic, deployable performance |",
+        "",
+        "Both `refund_issued` and `delivery_time_min` are recorded only *after* an order resolves and are therefore excluded from `build_feature_frame()`.",
+        "",
+        "## 8. XGBoost `shap.TreeExplainer` Verification & 3-Order Breakdown",
+        "",
+        f"- **Additivity Assertion (`n = {len(X_test)}` test orders):** `max |expected_value + sum(SHAP) - raw_margin| = {max_diff:.2e} < 1e-4` (**PASS**).",
+        "",
+        "| Case | Order ID | XGB Predicted Risk | Top-3 `TreeExplainer` SHAP Contributions (Log-Odds) |",
+        "| :--- | :--- | ---: | :--- |",
+    ]
+    for lbl, i_o in cases:
+        row_sv = sv[i_o]
+        top3 = np.argsort(np.abs(row_sv))[::-1][:3]
+        c_str = ", ".join(f"`{feat_names[k]}` ({'+' if row_sv[k] >= 0 else ''}{row_sv[k]:.3f})" for k in top3)
+        oid = str(test_raw.iloc[i_o]["order_id"])
+        lines.append(f"| **{lbl}** | `{oid}` | {xgb_probs[i_o]*100:.2f}% | {c_str} |")
+
+    rep_p = pathlib.Path("reports/partB_cancel_risk.md")
+    rep_txt = rep_p.read_text(encoding="utf-8")
+    if "## 7. Task 10 Leakage Audit Demo" not in rep_txt:
+        rep_p.write_text(rep_txt + chr(10) + chr(10).join(lines) + chr(10), encoding="utf-8")
+        print("[OK] Appended Task 10 Leakage Demo + XGBoost TreeExplainer to reports/partB_cancel_risk.md")
+
 if __name__ == "__main__":
     main()
+    _append_stage2_spec_checks()
