@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sys
 import time
@@ -162,6 +163,8 @@ def main():
     model_path = "models/eta_pipeline.joblib"
     joblib.dump(best_pipe, model_path, compress=3)
     size_mb = os.path.getsize(model_path) / (1024 * 1024)
+    eta_sha256 = hashlib.sha256(open(model_path, "rb").read()).hexdigest()
+    print(f"ETA Model SHA-256: {eta_sha256}")
     assert size_mb < 25.0, f"Model file too large: {size_mb:.2f} MB"
 
     # Residual slice analysis: City + 3 Distance Bands + Distance-Missing row
@@ -265,7 +268,7 @@ def main():
         "",
         "## 3. Winning Model & Target Verification",
         "",
-        f"- **Selected Production Model:** `{best_name}` saved to `{model_path}` (`{size_mb:.2f} MB` < 25 MB limit).",
+        f"- **Selected Production Model:** `{best_name}` saved to `{model_path}` (`{size_mb:.2f} MB` < 25 MB limit | SHA-256: `{eta_sha256}`).",
         f"- **Baseline vs. Best RMSE:** Reduced from `{baseline_rmse:.3f}` min to `{best_row['rmse']:.3f}` min (**`{rmse_drop_pct:.2f}%` reduction**, exceeding the `>= 30%` requirement).",
         "",
         "## 4. Residual Slice Analysis (By City, Distance Band & Missing Distance)",

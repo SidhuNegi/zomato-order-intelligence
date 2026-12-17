@@ -30,7 +30,6 @@ def build_feature_frame(orders_df, restaurants_df, customers_df):
     df["is_weekend"] = (df["day_of_week"] >= 5).astype(int)
     df["is_lunch_peak"] = df["order_hour"].between(12, 14).astype(int)
     df["is_dinner_peak"] = df["order_hour"].between(19, 22).astype(int)
-    df["is_peak_hour"] = ((df["is_lunch_peak"] == 1) | (df["is_dinner_peak"] == 1)).astype(int)
 
     # domain interaction features (safe with NaNs)
     df["dist_x_load"] = df["distance_km"] * df["rider_load"]
@@ -51,7 +50,7 @@ def make_preprocessor(X_sample):
 
     cat_pipe = Pipeline([
         ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("ohe", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+        ("ohe", OneHotEncoder(drop="first", handle_unknown="ignore", sparse_output=False)),
     ])
 
     return ColumnTransformer([

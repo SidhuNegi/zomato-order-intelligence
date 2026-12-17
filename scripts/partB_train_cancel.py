@@ -203,6 +203,15 @@ def main():
 
     tn1, fp1, fn1, tp1 = confusion_matrix(y_test, (test_probs >= opt_thresh).astype(int)).ravel()
     cost_opt = fp1 * FP_COST + fn1 * FN_COST
+    y_opt_pred = (test_probs >= opt_thresh).astype(int)
+    hand_p = tp1 / max(tp1 + fp1, 1)
+    hand_r = tp1 / max(tp1 + fn1, 1)
+    hand_f1 = 2 * hand_p * hand_r / max(hand_p + hand_r, 1e-12)
+    lib_f1 = 2 * opt_metrics["precision"] * opt_metrics["recall"] / max(opt_metrics["precision"] + opt_metrics["recall"], 1e-12)
+    assert abs(hand_p - opt_metrics["precision"]) < 1e-9, "Precision mismatch"
+    assert abs(hand_r - opt_metrics["recall"]) < 1e-9, "Recall mismatch"
+    assert abs(hand_f1 - lib_f1) < 1e-9, "F1 mismatch"
+    print(f"Hand-verified P/R/F1 PASS: P={hand_p:.4f}, R={hand_r:.4f}, F1={hand_f1:.4f} (diff < 1e-9)")
 
     frac_pos, mean_pred = calibration_curve(y_test, test_probs, n_bins=5, strategy="quantile")
 
@@ -332,6 +341,7 @@ def main():
         "",
         "## 3. Business Cost Threshold Optimization",
         "",
+        f"- **Hand-Verified P/R/F1 Assertion (at `t*`):** `P={hand_p:.4f}`, `R={hand_r:.4f}`, `F1={hand_f1:.4f}` (matches `sklearn` within `< 1e-9`, **PASS**).",
         f"- **Cost Assumptions:** False Positive (unnecessary retention coupon) = `INR {FP_COST:.0f}` | False Negative (missed cancellation) = `INR {FN_COST:.0f}` (`8.0x` asymmetric penalty).",
         f"- **Optimal OOF Threshold ($t^*$):** `{opt_thresh:.3f}` (selected on out-of-fold train predictions via clean `0.05 -> 0.95, step=0.01` grid).",
         "",

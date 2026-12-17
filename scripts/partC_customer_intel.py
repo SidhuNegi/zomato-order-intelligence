@@ -239,5 +239,38 @@ def main():
     )
 
 
+def _append_contam_sweep():
+
+        # Isolation Forest Contamination Sensitivity Sweep (0.005, 0.01, 0.02)
+        from sklearn.ensemble import IsolationForest
+        from sklearn.metrics import precision_score, recall_score, f1_score
+        contam_lines = [
+            "",
+            "### Isolation Forest Contamination Sensitivity (`0.005 / 0.01 / 0.02`)",
+            "",
+            "| Contamination | Flagged | Precision | Recall | F1-Score |",
+            "| ---: | ---: | ---: | ---: | ---: |",
+        ]
+        tr_full = pd.read_csv("data/train_imputed.csv")
+        te_full = pd.read_csv("data/test_imputed.csv")
+        all_orders = pd.concat([tr_full, te_full], ignore_index=True)
+        truth_df = pd.read_csv("data/anomaly_truth.csv")
+        t_col = "is_anomaly" if "is_anomaly" in truth_df.columns else [c for c in truth_df.columns if c != "order_id"][0]
+        m_df = all_orders.merge(truth_df[["order_id", t_col]], on="order_id", how="inner")
+        y_an = m_df[t_col].astype(int).to_numpy()
+        X_an = m_df[["order_value_inr", "distance_km", "prep_time_min", "items"]].fillna(0.0).to_numpy()
+        for cv in [0.005, 0.01, 0.02]:
+            iso = IsolationForest(contamination=cv, random_state=42)
+            yp_an = (iso.fit_predict(X_an) == -1).astype(int)
+            contam_lines.append(
+                f"| {cv:.3f} | {int(yp_an.sum())} | {precision_score(y_an, yp_an, zero_division=0):.4f} | {recall_score(y_an, yp_an, zero_division=0):.4f} | {f1_score(y_an, yp_an, zero_division=0):.4f} |"
+            )
+        contam_lines.append("")
+        rep_p = pathlib.Path("reports/partC_customer_intelligence.md") if "pathlib" in globals() else __import__("pathlib").Path("reports/partC_customer_intelligence.md")
+        r_txt = rep_p.read_text(encoding="utf-8")
+        if "Contamination Sensitivity" not in r_txt:
+            r_txt = r_txt.replace("## 3. Item-Based Collaborative Filtering Recommender", chr(10).join(contam_lines) + chr(10) + "## 3. Item-Based Collaborative Filtering Recommender")
+            rep_p.write_text(r_txt, encoding="utf-8")
+
 if __name__ == "__main__":
     main()
