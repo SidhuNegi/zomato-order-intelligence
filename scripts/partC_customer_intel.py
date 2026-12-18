@@ -224,8 +224,10 @@ def main():
     base_rmse = float(np.sqrt(np.mean((y_true - y_base) ** 2)))
     cf_rmse = float(np.sqrt(np.mean((y_true - y_pred) ** 2)))
 
-    sample_user = 1 if 1 in cf.user_to_idx else cf.user_ids[0]
-    top5 = cf.recommend(sample_user, k=5)
+    # Refit on ALL ratings in interactions.csv for final Top-5 recommendations (80/20 cf kept for RMSE only)
+    cf_full = UserCenteredItemCF(top_k=10).fit(inter, user_col, item_col, rating_col)
+    sample_user = 1 if 1 in cf_full.user_to_idx else cf_full.user_ids[0]
+    top5 = cf_full.recommend(sample_user, k=5)
 
     # Save recommender only if app/main.py isn't broken by missing legacy attributes
     # Write report
@@ -285,7 +287,7 @@ def main():
         f"- **Formula:** User-mean-centered cosine similarity (`top_k=10` positive-similarity neighbors) with **global-mean fallback** (`{cf.global_mean:.4f}`) for users without training ratings.",
         f"- **Evaluation (80/20 Train/Test Split on `data/interactions.csv`):** Global-Mean Baseline RMSE = `{base_rmse:.4f}` vs. **User-Mean-Centered CF RMSE = `{cf_rmse:.4f}`**.",
         "",
-        f"### Sample Top-5 Recommendations for User `{sample_user}`",
+        f"### Sample Top-5 Recommendations for User `{sample_user}` (Refit on Full `interactions.csv`)",
         "",
         "| Rank | Restaurant ID | Predicted Rating |",
         "| ---: | :--- | ---: |",

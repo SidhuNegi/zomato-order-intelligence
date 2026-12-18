@@ -508,6 +508,18 @@ def _append_stage2_spec_checks():
         oid = str(test_raw.iloc[i_o]["order_id"])
         lines.append(f"| **{lbl}** | `{oid}` | {xgb_probs[i_o]*100:.2f}% | {c_str} |")
 
+    mean_abs_sv = np.mean(np.abs(sv), axis=0)
+    top5_global = np.argsort(mean_abs_sv)[::-1][:5]
+    lines += [
+        "",
+        "### Global Top-5 Features by Mean `|SHAP|` Value (`XGBoost` `TreeExplainer`)",
+        "",
+        "| Rank | Feature | Mean `|SHAP|` (Log-Odds) |",
+        "| ---: | :--- | ---: |",
+    ]
+    for rk, k_idx in enumerate(top5_global, 1):
+        lines.append(f"| {rk} | `{feat_names[k_idx]}` | {mean_abs_sv[k_idx]:.4f} |")
+
     rep_p = pathlib.Path("reports/partB_cancel_risk.md")
     rep_txt = rep_p.read_text(encoding="utf-8")
     if "## 7. Task 10 Leakage Audit Demo" not in rep_txt:

@@ -49,12 +49,12 @@
 - **Formula:** User-mean-centered cosine similarity (`top_k=10` positive-similarity neighbors) with **global-mean fallback** (`2.9384`) for users without training ratings.
 - **Evaluation (80/20 Train/Test Split on `data/interactions.csv`):** Global-Mean Baseline RMSE = `1.1751` vs. **User-Mean-Centered CF RMSE = `1.0055`**.
 
-### Sample Top-5 Recommendations for User `1`
+### Sample Top-5 Recommendations for User `1` (Refit on Full `interactions.csv`)
 
 | Rank | Restaurant ID | Predicted Rating |
 | ---: | :--- | ---: |
-| 1 | `1` | 2.0000 |
-| 2 | `10` | 2.0000 |
-| 3 | `11` | 2.0000 |
-| 4 | `12` | 2.0000 |
-| 5 | `13` | 2.0000 |
+| 1 | `71` | 2.4691 |
+| 2 | `58` | 2.3439 |
+| 3 | `56` | 2.2886 |
+| 4 | `46` | 2.2824 |
+| 5 | `6` | 2.2787 |

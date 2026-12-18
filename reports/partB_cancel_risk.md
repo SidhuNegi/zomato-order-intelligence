@@ -126,3 +126,13 @@ Both `refund_issued` and `delivery_time_min` are recorded only *after* an order 
 | **Highest-Risk Test Order** | `110762` | 93.58% | `num__dist_x_load` (+0.859), `cat__payment_mode_cod` (+0.605), `num__order_value_inr` (+0.591) |
 | **Median-Risk Test Order** | `111227` | 24.94% | `cat__payment_mode_cod` (-0.396), `cat__weather_heavy_rain` (-0.157), `num__late_night_share` (-0.131) |
 | **Lowest-Risk Test Order** | `108067` | 1.19% | `num__dist_x_load` (-1.067), `num__order_value_inr` (-0.816), `num__prep_time_min_was_missing` (-0.579) |
+
+### Global Top-5 Features by Mean `|SHAP|` Value (`XGBoost` `TreeExplainer`)
+
+| Rank | Feature | Mean `|SHAP|` (Log-Odds) |
+| ---: | :--- | ---: |
+| 1 | `num__dist_x_load` | 0.4210 |
+| 2 | `cat__payment_mode_cod` | 0.4063 |
+| 3 | `num__order_value_inr` | 0.4051 |
+| 4 | `num__distance_km` | 0.2271 |
+| 5 | `num__promo_used` | 0.2191 |
